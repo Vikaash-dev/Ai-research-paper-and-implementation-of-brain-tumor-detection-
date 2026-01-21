@@ -254,7 +254,8 @@ class NeuroSnakeModel:
     @staticmethod
     def create_baseline_comparison_model(
         input_shape=(config.IMG_HEIGHT, config.IMG_WIDTH, config.IMG_CHANNELS),
-        num_classes=config.NUM_CLASSES
+        num_classes=config.NUM_CLASSES,
+        **kwargs # Accept arbitrary kwargs to prevent TypeError when called from generic factories
     ):
         """
         Create baseline CNN model for comparison (from arXiv:2504.21188).

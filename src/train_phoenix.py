@@ -24,6 +24,7 @@ try:
     from src.models.neuro_snake_kan import NeuroSnakeKANModel
     from src.models.ttt_kan import NeuroSnakeTTTKANModel
     from src.models.neuro_snake_liquid import NeuroSnakeLiquidModel
+    from src.models.neuro_snake_hyper import NeuroSnakeHyperLiquidModel
 
     from src.phoenix_optimizer import create_adan_optimizer, create_focal_loss
     from src.physics_informed_augmentation import PhysicsInformedAugmentation
@@ -36,6 +37,7 @@ except ImportError as e:
     from src.models.neuro_snake_kan import NeuroSnakeKANModel
     from src.models.ttt_kan import NeuroSnakeTTTKANModel
     from src.models.neuro_snake_liquid import NeuroSnakeLiquidModel
+    from src.models.neuro_snake_hyper import NeuroSnakeHyperLiquidModel
 
     from src.phoenix_optimizer import create_adan_optimizer, create_focal_loss
     from src.physics_informed_augmentation import PhysicsInformedAugmentation
@@ -280,6 +282,11 @@ def train_phoenix_protocol(
                 input_shape=(config.IMG_HEIGHT, config.IMG_WIDTH, config.IMG_CHANNELS),
                 num_classes=config.NUM_CLASSES
             )
+        elif model_type == 'neurosnake_hyper':
+            model = NeuroSnakeHyperLiquidModel.create_model(
+                input_shape=(config.IMG_HEIGHT, config.IMG_WIDTH, config.IMG_CHANNELS),
+                num_classes=config.NUM_CLASSES
+            )
         else:
             raise ValueError(f"Unknown model type: {model_type}")
     
@@ -348,7 +355,8 @@ def main():
         choices=[
             'neurosnake', 'baseline',
             'neurosnake_spectral', 'neurosnake_kan',
-            'neurosnake_ttt', 'neurosnake_liquid'
+            'neurosnake_ttt', 'neurosnake_liquid',
+            'neurosnake_hyper'
         ],
         help='Model architecture to train'
     )
