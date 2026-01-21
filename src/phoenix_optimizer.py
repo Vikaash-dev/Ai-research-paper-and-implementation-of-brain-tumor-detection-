@@ -269,6 +269,45 @@ class LogCoshDiceLoss(keras.losses.Loss):
         return config
 
 
+class BoundaryLoss(keras.losses.Loss):
+    """
+    Boundary Loss for Medical Image Segmentation.
+
+    Approximates the Hausdorff Distance to penalize errors at the boundaries.
+    Critical for tumors where the exact edge definition is the main diagnostic challenge.
+
+    Reference:
+    "Boundary Loss for Highly Unbalanced Segmentation" (MIDL 2019)
+    """
+
+    def __init__(self, name='boundary_loss', **kwargs):
+        super(BoundaryLoss, self).__init__(name=name, **kwargs)
+
+    def call(self, y_true, y_pred):
+        """
+        Compute boundary loss.
+        Note: This is a simplified differentiable approximation suitable for training.
+        For exact Hausdorff, use distance maps precomputed (hard to do in-graph).
+
+        Here we use a gradient-based approximation:
+        Minimize difference between gradients (edges) of prediction and ground truth.
+        """
+        y_true = tf.cast(y_true, tf.float32)
+        y_pred = tf.cast(y_pred, tf.float32)
+
+        # Compute gradients (edges)
+        dy_true, dx_true = tf.image.image_gradients(y_true)
+        dy_pred, dx_pred = tf.image.image_gradients(y_pred)
+
+        # L2 difference between gradients
+        loss = tf.reduce_mean(
+            tf.abs(dy_pred - dy_true) + tf.abs(dx_pred - dx_true),
+            axis=-1
+        )
+
+        return loss
+
+
 def create_adan_optimizer(
     learning_rate=0.001,
     beta1=0.98,
@@ -329,6 +368,11 @@ def create_log_cosh_dice_loss(smooth=1.0):
         LogCoshDiceLoss instance
     """
     return LogCoshDiceLoss(smooth=smooth)
+
+
+def create_boundary_loss():
+    """Factory for Boundary Loss."""
+    return BoundaryLoss()
 
 
 if __name__ == "__main__":

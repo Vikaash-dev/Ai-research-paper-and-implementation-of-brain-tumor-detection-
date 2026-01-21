@@ -16,14 +16,26 @@ from tensorflow import keras
 # Import from local modules (assumes package is properly installed or run from project root)
 try:
     from models.neurosnake_model import create_neurosnake_model, create_baseline_model
-    from src.phoenix_optimizer import create_adan_optimizer, create_focal_loss
+    from models.neurokan_model import create_neurokan_model
+    from src.phoenix_optimizer import (
+        create_adan_optimizer,
+        create_focal_loss,
+        create_log_cosh_dice_loss,
+        create_boundary_loss
+    )
     from src.physics_informed_augmentation import PhysicsInformedAugmentation
     import config
 except ImportError:
     # Fallback: Add parent directory to path if imports fail
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from models.neurosnake_model import create_neurosnake_model, create_baseline_model
-    from src.phoenix_optimizer import create_adan_optimizer, create_focal_loss
+    from models.neurokan_model import create_neurokan_model
+    from src.phoenix_optimizer import (
+        create_adan_optimizer,
+        create_focal_loss,
+        create_log_cosh_dice_loss,
+        create_boundary_loss
+    )
     from src.physics_informed_augmentation import PhysicsInformedAugmentation
     import config
 
@@ -260,6 +272,12 @@ def train_phoenix_protocol(
                 use_mobilevit=True,
                 dropout_rate=0.3
             )
+        elif model_type == 'neurokan':
+            model = create_neurokan_model(
+                input_shape=(config.IMG_HEIGHT, config.IMG_WIDTH, config.IMG_CHANNELS),
+                num_classes=config.NUM_CLASSES,
+                dropout_rate=0.3
+            )
         elif model_type == 'baseline':
             model = create_baseline_model(
                 input_shape=(config.IMG_HEIGHT, config.IMG_WIDTH, config.IMG_CHANNELS),
@@ -287,16 +305,19 @@ def train_phoenix_protocol(
     if use_mixed_precision:
         optimizer = keras.mixed_precision.LossScaleOptimizer(optimizer)
 
-    loss = create_focal_loss(
-        alpha=0.25,
-        gamma=2.0,
-        label_smoothing=0.1
-    )
+    # Compound Loss: Focal + LogCoshDice + Boundary
+    focal = create_focal_loss(alpha=0.25, gamma=2.0, label_smoothing=0.1)
+    dice = create_log_cosh_dice_loss()
+    boundary = create_boundary_loss()
+
+    # Custom loss function combining all three
+    def compound_loss(y_true, y_pred):
+        return focal(y_true, y_pred) + dice(y_true, y_pred) + 0.5 * boundary(y_true, y_pred)
     
     # Compile model
     model.compile(
         optimizer=optimizer,
-        loss=loss,
+        loss=compound_loss,
         metrics=[
             'accuracy',
             keras.metrics.Precision(name='precision'),
@@ -369,7 +390,7 @@ def main():
     parser = argparse.ArgumentParser(description='Phoenix Protocol Training Script')
     
     parser.add_argument('--data-dir', type=str, default='./data', help='Base data directory')
-    parser.add_argument('--model-type', type=str, default='neurosnake', choices=['neurosnake', 'baseline'], help='Model architecture')
+    parser.add_argument('--model-type', type=str, default='neurokan', choices=['neurosnake', 'neurokan', 'baseline'], help='Model architecture')
     parser.add_argument('--no-physics-augmentation', action='store_true', help='Disable physics-informed augmentation')
     parser.add_argument('--batch-size', type=int, default=32, help='Batch size')
     parser.add_argument('--epochs', type=int, default=100, help='Number of epochs')
