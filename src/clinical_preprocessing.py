@@ -157,10 +157,14 @@ class ClinicalPreprocessing:
         clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=(8, 8))
         
         if len(image.shape) == 3:
-            # Apply to each channel
-            enhanced = np.zeros_like(img_uint8)
-            for c in range(image.shape[2]):
-                enhanced[:, :, c] = clahe.apply(img_uint8[:, :, c])
+            # Convert to LAB color space
+            lab = cv2.cvtColor(img_uint8, cv2.COLOR_RGB2LAB)
+
+            # Apply CLAHE to L channel only
+            lab[:, :, 0] = clahe.apply(lab[:, :, 0])
+
+            # Convert back to RGB
+            enhanced = cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
         else:
             enhanced = clahe.apply(img_uint8)
         
