@@ -173,7 +173,7 @@ class DynamicSnakeConv2D(layers.Layer):
         
         # Generate base sampling grid
         base_grid = self._get_base_grid(height, width, kernel_h, kernel_w)
-        base_grid = tf.cast(base_grid, tf.float32)
+        base_grid = tf.cast(base_grid, offsets.dtype)
         
         # Add offsets to base grid
         sampling_grid = base_grid + offsets
@@ -228,7 +228,10 @@ class DynamicSnakeConv2D(layers.Layer):
         kernel_grid = tf.reshape(kernel_grid, [-1, 2])
         
         # Broadcast to output spatial dimensions
-        kernel_grid = tf.expand_dims(tf.expand_dims(kernel_grid, 0), 0)
+        # kernel_grid is (kernel_h * kernel_w, 2)
+        # We want (1, height, width, kernel_h * kernel_w, 2)
+
+        kernel_grid = tf.reshape(kernel_grid, [1, 1, 1, -1, 2])
         kernel_grid = tf.tile(kernel_grid, [1, height, width, 1, 1])
         
         return kernel_grid
@@ -258,8 +261,8 @@ class DynamicSnakeConv2D(layers.Layer):
         x = grid_flat[:, 1]
         
         # Clip to valid range
-        y = tf.clip_by_value(y, 0.0, tf.cast(height - 1, tf.float32))
-        x = tf.clip_by_value(x, 0.0, tf.cast(width - 1, tf.float32))
+        y = tf.clip_by_value(y, 0.0, tf.cast(height - 1, y.dtype))
+        x = tf.clip_by_value(x, 0.0, tf.cast(width - 1, x.dtype))
         
         # Get corner coordinates for bilinear interpolation
         y0 = tf.cast(tf.floor(y), tf.int32)
@@ -271,9 +274,9 @@ class DynamicSnakeConv2D(layers.Layer):
         x1 = tf.minimum(x1, width - 1)
         
         # Get interpolation weights
-        wy1 = y - tf.cast(y0, tf.float32)
+        wy1 = y - tf.cast(y0, y.dtype)
         wy0 = 1.0 - wy1
-        wx1 = x - tf.cast(x0, tf.float32)
+        wx1 = x - tf.cast(x0, x.dtype)
         wx0 = 1.0 - wx1
         
         # Expand dimensions for broadcasting

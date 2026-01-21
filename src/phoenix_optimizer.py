@@ -229,6 +229,46 @@ class FocalLoss(keras.losses.Loss):
         return config
 
 
+class LogCoshDiceLoss(keras.losses.Loss):
+    """
+    Log-Cosh Dice Loss.
+
+    A novel loss function for medical image segmentation and classification.
+    Combines the smoothing properties of Log-Cosh with the overlap maximization of Dice Loss.
+
+    Formula: L_lc_dice = log(cosh(1 - Dice_Coefficient))
+
+    Advantages:
+    - Smooth and differentiable everywhere (unlike raw Dice loss)
+    - Robust to outliers
+    - Handles class imbalance effectively
+    """
+
+    def __init__(self, smooth=1.0, name='log_cosh_dice_loss', **kwargs):
+        super(LogCoshDiceLoss, self).__init__(name=name, **kwargs)
+        self.smooth = smooth
+
+    def call(self, y_true, y_pred):
+        y_true = tf.cast(y_true, tf.float32)
+        y_pred = tf.cast(y_pred, tf.float32)
+
+        # Calculate Dice Coefficient
+        intersection = tf.reduce_sum(y_true * y_pred, axis=-1)
+        union = tf.reduce_sum(y_true, axis=-1) + tf.reduce_sum(y_pred, axis=-1)
+        dice = (2. * intersection + self.smooth) / (union + self.smooth)
+
+        # Calculate Log-Cosh Dice Loss
+        dice_loss = 1 - dice
+        log_cosh_dice = tf.math.log(tf.math.cosh(dice_loss))
+
+        return log_cosh_dice
+
+    def get_config(self):
+        config = super(LogCoshDiceLoss, self).get_config()
+        config.update({'smooth': self.smooth})
+        return config
+
+
 def create_adan_optimizer(
     learning_rate=0.001,
     beta1=0.98,
@@ -279,6 +319,16 @@ def create_focal_loss(alpha=0.25, gamma=2.0, label_smoothing=0.0):
         from_logits=False,
         label_smoothing=label_smoothing
     )
+
+
+def create_log_cosh_dice_loss(smooth=1.0):
+    """
+    Factory function to create Log-Cosh Dice Loss.
+
+    Returns:
+        LogCoshDiceLoss instance
+    """
+    return LogCoshDiceLoss(smooth=smooth)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 """
 Phoenix Protocol Training Script
 Trains NeuroSnake model with Adan optimizer, Focal Loss, and physics-informed augmentation.
+Supports Mixed Precision (AMP) and robust reproducibility.
 """
 
 import os
@@ -20,7 +21,6 @@ try:
     import config
 except ImportError:
     # Fallback: Add parent directory to path if imports fail
-    # NOTE: This is a temporary workaround. For production, use proper package installation.
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from models.neurosnake_model import create_neurosnake_model, create_baseline_model
     from src.phoenix_optimizer import create_adan_optimizer, create_focal_loss
@@ -29,11 +29,37 @@ except ImportError:
 
 
 def set_random_seeds(seed=42):
-    """Set random seeds for reproducibility."""
+    """
+    Set random seeds for reproducibility.
+    Includes TF-specific determinism settings.
+    """
+    os.environ['PYTHONHASHSEED'] = str(seed)
+    os.environ['TF_DETERMINISTIC_OPS'] = '1'
     np.random.seed(seed)
     tf.random.set_seed(seed)
-    os.environ['PYTHONHASHSEED'] = str(seed)
+
+    # Enable determinism in TF 2.9+
+    try:
+        tf.config.experimental.enable_op_determinism()
+        print("✓ TensorFlow op determinism enabled")
+    except AttributeError:
+        print("⚠ TensorFlow version too old for enable_op_determinism (needs 2.9+)")
+
     print(f"✓ Random seeds set to {seed}")
+
+
+def enable_mixed_precision():
+    """Enable Mixed Precision (AMP) for faster training."""
+    try:
+        policy = keras.mixed_precision.Policy('mixed_float16')
+        keras.mixed_precision.set_global_policy(policy)
+        print(f"✓ Mixed precision enabled: {policy.name}")
+        print(f"  Compute dtype: {policy.compute_dtype}")
+        print(f"  Variable dtype: {policy.variable_dtype}")
+        return True
+    except Exception as e:
+        print(f"⚠ Failed to enable mixed precision: {e}")
+        return False
 
 
 def create_data_generators_with_physics_augmentation(
@@ -46,17 +72,6 @@ def create_data_generators_with_physics_augmentation(
 ):
     """
     Create data generators with optional physics-informed augmentation.
-    
-    Args:
-        train_dir: Training data directory
-        val_dir: Validation data directory
-        test_dir: Test data directory
-        batch_size: Batch size
-        img_size: Target image size
-        use_physics_augmentation: Whether to use physics-informed augmentation
-        
-    Returns:
-        Tuple of (train_gen, val_gen, test_gen)
     """
     # Base preprocessing
     def preprocess_image(image, label):
@@ -130,16 +145,7 @@ def create_data_generators_with_physics_augmentation(
 
 
 def create_callbacks(model_save_path, log_dir='./logs'):
-    """
-    Create training callbacks.
-    
-    Args:
-        model_save_path: Path to save best model
-        log_dir: Directory for TensorBoard logs
-        
-    Returns:
-        List of callbacks
-    """
+    """Create training callbacks."""
     callbacks = [
         # Save best model
         keras.callbacks.ModelCheckpoint(
@@ -193,23 +199,11 @@ def train_phoenix_protocol(
     epochs=100,
     learning_rate=0.001,
     output_dir='./results',
-    resume_from=None
+    resume_from=None,
+    use_mixed_precision=False
 ):
     """
     Train model using Phoenix Protocol.
-    
-    Args:
-        data_dir: Base data directory
-        model_type: 'neurosnake' or 'baseline'
-        use_physics_augmentation: Whether to use physics-informed augmentation
-        batch_size: Batch size
-        epochs: Number of training epochs
-        learning_rate: Initial learning rate
-        output_dir: Output directory for results
-        resume_from: Path to model to resume training from
-        
-    Returns:
-        Training history
     """
     print("="*80)
     print("PHOENIX PROTOCOL: TRAINING PIPELINE")
@@ -221,6 +215,10 @@ def train_phoenix_protocol(
     # Set random seeds
     set_random_seeds(config.RANDOM_SEED)
     
+    # Enable mixed precision if requested
+    if use_mixed_precision:
+        enable_mixed_precision()
+
     # GPU configuration
     gpus = tf.config.list_physical_devices('GPU')
     if gpus:
@@ -286,6 +284,9 @@ def train_phoenix_protocol(
         weight_decay=0.02
     )
     
+    if use_mixed_precision:
+        optimizer = keras.mixed_precision.LossScaleOptimizer(optimizer)
+
     loss = create_focal_loss(
         alpha=0.25,
         gamma=2.0,
@@ -338,7 +339,6 @@ def train_phoenix_protocol(
     # Save training history
     history_path = os.path.join(output_dir, f'{model_type}_history_{timestamp}.json')
     with open(history_path, 'w') as f:
-        # Convert numpy types to native Python types for JSON serialization
         history_dict = {
             key: [float(val) for val in values]
             for key, values in history.history.items()
@@ -366,63 +366,20 @@ def train_phoenix_protocol(
 
 
 def main():
-    """Main training function."""
-    parser = argparse.ArgumentParser(
-        description='Phoenix Protocol Training Script'
-    )
+    parser = argparse.ArgumentParser(description='Phoenix Protocol Training Script')
     
-    parser.add_argument(
-        '--data-dir',
-        type=str,
-        default='./data',
-        help='Base data directory containing train/validation/test splits'
-    )
-    parser.add_argument(
-        '--model-type',
-        type=str,
-        default='neurosnake',
-        choices=['neurosnake', 'baseline'],
-        help='Model architecture to train'
-    )
-    parser.add_argument(
-        '--no-physics-augmentation',
-        action='store_true',
-        help='Disable physics-informed augmentation'
-    )
-    parser.add_argument(
-        '--batch-size',
-        type=int,
-        default=32,
-        help='Batch size for training'
-    )
-    parser.add_argument(
-        '--epochs',
-        type=int,
-        default=100,
-        help='Number of training epochs'
-    )
-    parser.add_argument(
-        '--learning-rate',
-        type=float,
-        default=0.001,
-        help='Initial learning rate'
-    )
-    parser.add_argument(
-        '--output-dir',
-        type=str,
-        default='./results',
-        help='Output directory for results'
-    )
-    parser.add_argument(
-        '--resume-from',
-        type=str,
-        default=None,
-        help='Path to model checkpoint to resume training from'
-    )
+    parser.add_argument('--data-dir', type=str, default='./data', help='Base data directory')
+    parser.add_argument('--model-type', type=str, default='neurosnake', choices=['neurosnake', 'baseline'], help='Model architecture')
+    parser.add_argument('--no-physics-augmentation', action='store_true', help='Disable physics-informed augmentation')
+    parser.add_argument('--batch-size', type=int, default=32, help='Batch size')
+    parser.add_argument('--epochs', type=int, default=100, help='Number of epochs')
+    parser.add_argument('--learning-rate', type=float, default=0.001, help='Learning rate')
+    parser.add_argument('--output-dir', type=str, default='./results', help='Output directory')
+    parser.add_argument('--resume-from', type=str, default=None, help='Resume from checkpoint')
+    parser.add_argument('--mixed-precision', action='store_true', help='Enable Mixed Precision (AMP)')
     
     args = parser.parse_args()
     
-    # Train model
     history = train_phoenix_protocol(
         data_dir=args.data_dir,
         model_type=args.model_type,
@@ -431,7 +388,8 @@ def main():
         epochs=args.epochs,
         learning_rate=args.learning_rate,
         output_dir=args.output_dir,
-        resume_from=args.resume_from
+        resume_from=args.resume_from,
+        use_mixed_precision=args.mixed_precision
     )
 
 
