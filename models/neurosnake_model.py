@@ -11,6 +11,7 @@ import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers
 from models.dynamic_snake_conv import DynamicSnakeConv2D, SnakeConvBlock
+from models.separable_self_attention import SeparableSelfAttention
 import config
 
 # Import attention modules
@@ -41,6 +42,7 @@ class MobileViTBlock(layers.Layer):
         num_heads: int = 4,
         mlp_ratio: int = 2,
         dropout_rate: float = 0.1,
+        use_separable_attention: bool = True,
         **kwargs
     ):
         """
@@ -51,6 +53,7 @@ class MobileViTBlock(layers.Layer):
             num_heads: Number of attention heads
             mlp_ratio: MLP expansion ratio
             dropout_rate: Dropout rate
+            use_separable_attention: Use O(N) linear attention (MobileViT-v2) or O(N^2) MHA
         """
         super(MobileViTBlock, self).__init__(**kwargs)
         
@@ -58,6 +61,7 @@ class MobileViTBlock(layers.Layer):
         self.num_heads = num_heads
         self.mlp_ratio = mlp_ratio
         self.dropout_rate = dropout_rate
+        self.use_separable_attention = use_separable_attention
         
         # Pre-processing: Large kernel conv for robustness
         self.pre_conv = layers.Conv2D(
@@ -84,12 +88,22 @@ class MobileViTBlock(layers.Layer):
         )
         
         # Transformer block for global context
-        self.attention = layers.MultiHeadAttention(
-            num_heads=num_heads,
-            key_dim=filters // num_heads,
-            dropout=dropout_rate,
-            name='mha'
-        )
+        if self.use_separable_attention:
+            # Linear Complexity O(N) - Research Optimization
+            self.attention = SeparableSelfAttention(
+                embed_dim=filters,
+                key_dim=filters // 8,  # Heuristic from MobileViT paper
+                dropout_rate=dropout_rate,
+                name='separable_attn'
+            )
+        else:
+            # Quadratic Complexity O(N^2) - Standard
+            self.attention = layers.MultiHeadAttention(
+                num_heads=num_heads,
+                key_dim=filters // num_heads,
+                dropout=dropout_rate,
+                name='mha'
+            )
         
         self.layer_norm1 = layers.LayerNormalization(epsilon=1e-6, name='ln1')
         self.layer_norm2 = layers.LayerNormalization(epsilon=1e-6, name='ln2')
@@ -137,7 +151,12 @@ class MobileViTBlock(layers.Layer):
         
         # Apply transformer with residual
         attn_output = self.layer_norm1(transformer_input, training=training)
-        attn_output = self.attention(attn_output, attn_output, training=training)
+        if self.use_separable_attention:
+            # Separable Self-Attention takes single input (internal I/K/V projection)
+            attn_output = self.attention(attn_output, training=training)
+        else:
+            # MultiHeadAttention takes (Query, Value) for self-attention
+            attn_output = self.attention(attn_output, attn_output, training=training)
         transformer_output = transformer_input + attn_output
         
         # MLP with residual
@@ -163,7 +182,8 @@ class MobileViTBlock(layers.Layer):
             'filters': self.filters,
             'num_heads': self.num_heads,
             'mlp_ratio': self.mlp_ratio,
-            'dropout_rate': self.dropout_rate
+            'dropout_rate': self.dropout_rate,
+            'use_separable_attention': self.use_separable_attention
         }
         base_config = super(MobileViTBlock, self).get_config()
         return dict(list(base_config.items()) + list(config.items()))
@@ -180,7 +200,8 @@ class NeuroSnakeModel:
         input_shape=(config.IMG_HEIGHT, config.IMG_WIDTH, config.IMG_CHANNELS),
         num_classes=config.NUM_CLASSES,
         use_mobilevit=True,
-        dropout_rate=0.3
+        dropout_rate=0.3,
+        use_separable_attention=True
     ):
         """
         Create NeuroSnake model.
@@ -226,6 +247,7 @@ class NeuroSnakeModel:
                 num_heads=8,
                 mlp_ratio=2,
                 dropout_rate=dropout_rate,
+                use_separable_attention=use_separable_attention,
                 name='mobilevit_block'
             )(x)
         

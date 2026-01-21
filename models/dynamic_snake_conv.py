@@ -228,7 +228,8 @@ class DynamicSnakeConv2D(layers.Layer):
         kernel_grid = tf.reshape(kernel_grid, [-1, 2])
         
         # Broadcast to output spatial dimensions
-        kernel_grid = tf.expand_dims(tf.expand_dims(kernel_grid, 0), 0)
+        # [num_points, 2] -> [1, 1, 1, num_points, 2]
+        kernel_grid = tf.reshape(kernel_grid, [1, 1, 1, -1, 2])
         kernel_grid = tf.tile(kernel_grid, [1, height, width, 1, 1])
         
         return kernel_grid
