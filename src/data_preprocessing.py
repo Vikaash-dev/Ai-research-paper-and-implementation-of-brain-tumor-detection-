@@ -46,9 +46,9 @@ def load_image(image_path, target_size=config.IMG_SIZE):
         return None
 
 
-def load_dataset_from_directory(directory):
+def load_dataset_from_directory(directory, image_size=config.IMG_SIZE, batch_size=config.BATCH_SIZE):
     """
-    Load dataset from directory structure
+    Load dataset from directory structure using tf.data.Dataset
     Expected structure:
         directory/
             tumor/
@@ -60,42 +60,36 @@ def load_dataset_from_directory(directory):
     
     Args:
         directory: Root directory containing class subdirectories
+        image_size: Target size for images
+        batch_size: Batch size for the dataset
         
     Returns:
-        images: numpy array of images
-        labels: numpy array of labels
+        dataset: tf.data.Dataset object
     """
-    images = []
-    labels = []
+    print(f"Loading images from {directory} using tf.data...")
     
-    for class_idx, class_name in enumerate(config.CLASS_NAMES):
-        class_dir = os.path.join(directory, class_name)
-        
-        if not os.path.exists(class_dir):
-            print(f"Warning: Directory {class_dir} does not exist")
-            continue
-        
-        print(f"Loading images from {class_dir}...")
-        
-        for img_name in os.listdir(class_dir):
-            img_path = os.path.join(class_dir, img_name)
-            
-            # Skip non-image files
-            if not img_name.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp')):
-                continue
-            
-            img = load_image(img_path)
-            
-            if img is not None:
-                images.append(img)
-                labels.append(class_idx)
+    if not os.path.exists(directory):
+        print(f"Warning: Directory {directory} does not exist")
+        return None
+
+    dataset = tf.keras.utils.image_dataset_from_directory(
+        directory,
+        labels='inferred',
+        label_mode='int', # Return integer labels
+        class_names=config.CLASS_NAMES,
+        color_mode='rgb',
+        batch_size=batch_size,
+        image_size=image_size,
+        shuffle=True,
+        seed=config.RANDOM_SEED,
+        interpolation='bilinear'
+    )
     
-    images = np.array(images)
-    labels = np.array(labels)
+    # Rescale pixel values to [0, 1]
+    normalization_layer = tf.keras.layers.Rescaling(1./255)
+    dataset = dataset.map(lambda x, y: (normalization_layer(x), y))
     
-    print(f"Loaded {len(images)} images from {directory}")
-    
-    return images, labels
+    return dataset
 
 
 def create_data_generators(train_dir=config.TRAIN_DIR,
