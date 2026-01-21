@@ -3,7 +3,7 @@
 **Date:** January 06, 2026
 **Project:** Lightweight Neuro-Oncology AI Optimization
 **Architecture:** NeuroKAN (Dynamic Snake Convolutions + Kolmogorov-Arnold Networks)
-**Version:** 3.0 (Production SOTA)
+**Version:** 3.1 (Production SOTA)
 
 ---
 
@@ -15,7 +15,7 @@ The Phoenix Protocol is a production-grade system for detecting brain tumors fro
 **Key Features**:
 - **NeuroKAN Architecture**: Snake Conv backbone + KAN classification head.
 - **Advanced Attention**: Configurable Coordinate (Spatial) or SEVector (Channel) attention.
-- **Robust Training**: Adan Optimizer, Log-Cosh Dice + Boundary Loss, Mixed Precision (AMP).
+- **Robust Training**: Adan/AdamW Optimizer, Log-Cosh Dice + Boundary Loss, Mixed Precision (AMP).
 - **Clinical Integrity**: pHash Deduplication, Physics-Informed Augmentation.
 - **Production Support**: Docker, API Serving, ONNX Export, INT8 Quantization.
 
@@ -40,6 +40,7 @@ Train the NeuroKAN model with Mixed Precision:
 python src/train_phoenix.py \
     --model-type neurokan \
     --mixed-precision \
+    --optimizer adan \
     --epochs 100 \
     --data-dir ./data
 ```

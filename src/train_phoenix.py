@@ -212,7 +212,8 @@ def train_phoenix_protocol(
     learning_rate=0.001,
     output_dir='./results',
     resume_from=None,
-    use_mixed_precision=False
+    use_mixed_precision=False,
+    **kwargs
 ):
     """
     Train model using Phoenix Protocol.
@@ -319,15 +320,24 @@ def train_phoenix_protocol(
     except Exception as e:
         print(f"   - Could not calculate class weights: {e}")
 
-    optimizer = create_adan_optimizer(
-        learning_rate=learning_rate,
-        beta1=0.98,
-        beta2=0.92,
-        beta3=0.99,
-        weight_decay=0.02,
-        # Gradient clipping
-        global_clipnorm=1.0
-    )
+    if kwargs.get('optimizer_type') == 'adamw':
+        print(f"   - Optimizer: AdamW")
+        optimizer = keras.optimizers.AdamW(
+            learning_rate=learning_rate,
+            weight_decay=0.02,
+            global_clipnorm=1.0
+        )
+    else:
+        print(f"   - Optimizer: Adan")
+        optimizer = create_adan_optimizer(
+            learning_rate=learning_rate,
+            beta1=0.98,
+            beta2=0.92,
+            beta3=0.99,
+            weight_decay=0.02,
+            # Gradient clipping
+            global_clipnorm=1.0
+        )
     
     if use_mixed_precision:
         optimizer = keras.mixed_precision.LossScaleOptimizer(optimizer)
@@ -426,6 +436,7 @@ def main():
     parser.add_argument('--output-dir', type=str, default='./results', help='Output directory')
     parser.add_argument('--resume-from', type=str, default=None, help='Resume from checkpoint')
     parser.add_argument('--mixed-precision', action='store_true', help='Enable Mixed Precision (AMP)')
+    parser.add_argument('--optimizer', type=str, default='adan', choices=['adan', 'adamw'], help='Optimizer (adan or adamw)')
     
     args = parser.parse_args()
     
@@ -438,7 +449,8 @@ def main():
         learning_rate=args.learning_rate,
         output_dir=args.output_dir,
         resume_from=args.resume_from,
-        use_mixed_precision=args.mixed_precision
+        use_mixed_precision=args.mixed_precision,
+        optimizer_type=args.optimizer
     )
 
 
