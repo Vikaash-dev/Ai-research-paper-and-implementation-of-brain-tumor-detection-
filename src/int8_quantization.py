@@ -398,10 +398,64 @@ if __name__ == "__main__":
     
     args = parser.parse_args()
     
-    # Load datasets (simplified example)
+    # Check if paths exist
+    if not os.path.exists(args.model_path):
+        print(f"Error: Model not found at {args.model_path}")
+        exit(1)
+
+    if not os.path.exists(args.data_dir):
+        print(f"Error: Data directory not found at {args.data_dir}")
+        exit(1)
+
     print("Loading datasets...")
-    # This is a placeholder - implement proper data loading
-    # based on your actual data structure
-    
-    print("\nQuantization process will be implemented when datasets are available.")
-    print("Use the INT8Quantizer class directly for custom implementations.")
+    try:
+        # Import data preprocessing specifically for this script
+        from src.data_preprocessing import load_dataset_from_directory
+
+        # Load calibration data (from validation or train set)
+        calib_dir = os.path.join(args.data_dir, 'validation')
+        if not os.path.exists(calib_dir):
+            calib_dir = os.path.join(args.data_dir, 'train')
+
+        print(f"Using {calib_dir} for calibration...")
+
+        # Create calibration dataset
+        calib_ds = tf.keras.utils.image_dataset_from_directory(
+            calib_dir,
+            image_size=(224, 224),
+            batch_size=1,  # Batch size 1 for calibration generator
+            shuffle=True,
+            label_mode='categorical'
+        )
+        # Normalize to [0,1]
+        calib_ds = calib_ds.map(lambda x, y: (tf.cast(x, tf.float32) / 255.0, y))
+
+        # Load test data for validation
+        test_dir = os.path.join(args.data_dir, 'test')
+        test_ds = None
+
+        if os.path.exists(test_dir):
+            print(f"Using {test_dir} for validation...")
+            test_ds = tf.keras.utils.image_dataset_from_directory(
+                test_dir,
+                image_size=(224, 224),
+                batch_size=32,
+                shuffle=False,
+                label_mode='categorical'
+            )
+            test_ds = test_ds.map(lambda x, y: (tf.cast(x, tf.float32) / 255.0, y))
+
+        # Run quantization
+        quantize_model(
+            model_path=args.model_path,
+            calibration_dataset=calib_ds,
+            output_path=args.output_path,
+            test_dataset=test_ds,
+            num_calibration_samples=args.num_calibration_samples,
+            num_test_samples=args.num_test_samples
+        )
+
+    except ImportError:
+        print("Error: Could not import data loading utilities.")
+    except Exception as e:
+        print(f"Error during quantization: {e}")

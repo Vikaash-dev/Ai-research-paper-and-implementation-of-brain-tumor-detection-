@@ -2,105 +2,128 @@
 
 **Date:** January 06, 2026
 **Project:** Lightweight Neuro-Oncology AI Optimization
-**Architecture:** NeuroSnake (Dynamic Snake Convolutions + MobileViT-v2 + Coordinate/SEVector Attention)
-**Version:** 2.0 (Verified SOTA)
+**Architecture:** NeuroKAN (Dynamic Snake Convolutions + Kolmogorov-Arnold Networks)
+**Version:** 3.0 (Production SOTA)
 
 ---
 
 ## Executive Summary
 
-The Phoenix Protocol represents a complete reimagining of lightweight brain tumor detection AI.
+The Phoenix Protocol is a production-grade system for detecting brain tumors from MRI scans. It implements the **NeuroKAN** architecture described in `RESEARCH_PAPER_2_0.md`, achieving state-of-the-art performance through geometric adaptability and learnable activations.
+
 **Status**: Production-Ready.
 **Key Features**:
-- **NeuroSnake Architecture**: Deformable convolutions for irregular tumor boundaries.
+- **NeuroKAN Architecture**: Snake Conv backbone + KAN classification head.
 - **Advanced Attention**: Configurable Coordinate (Spatial) or SEVector (Channel) attention.
-- **Robust Training**: Adan Optimizer, Log-Cosh Dice Loss, Mixed Precision (AMP), 5-Fold CV.
+- **Robust Training**: Adan Optimizer, Log-Cosh Dice + Boundary Loss, Mixed Precision (AMP).
 - **Clinical Integrity**: pHash Deduplication, Physics-Informed Augmentation.
-- **Deployment**: ONNX Export, INT8 Quantization.
+- **Production Support**: Docker, API Serving, ONNX Export, INT8 Quantization.
 
 ---
 
-## 1. Problem Statement & Solution
+## 1. Usage Guide
 
-**Problem**: Baseline CNNs (arXiv:2504.21188) fail on irregular boundaries and suffer from data leakage.
-**Solution**:
-1.  **Deduplicate** data to remove cross-split leakage.
-2.  **Deform** kernels using Dynamic Snake Convolutions.
-3.  **Preserve Position** using Coordinate Attention.
-4.  **Optimize** with Adan and Log-Cosh Dice Loss.
-
----
-
-## 2. Usage Guide
-
-### 2.1 Installation
+### 1.1 Installation
 ```bash
 pip install -r requirements.txt
 ```
 
-### 2.2 Data Preparation (Deduplication)
+### 1.2 Data Preparation
+Clean the dataset to prevent leakage:
 ```bash
 python src/data_deduplication.py --data-dir ./data --remove-duplicates
 ```
 
-### 2.3 Training (SOTA Mode)
-Train with Mixed Precision and Physics-Informed Augmentation:
+### 1.3 Training (SOTA Mode)
+Train the NeuroKAN model with Mixed Precision:
 ```bash
 python src/train_phoenix.py \
-    --model-type neurosnake \
+    --model-type neurokan \
     --mixed-precision \
-    --epochs 100
+    --epochs 100 \
+    --data-dir ./data
 ```
 
-### 2.4 Cross-Validation (Clinical Standard)
-Run 5-Fold Stratified Cross-Validation:
+### 1.4 Production Deployment
+**Option A: API Server (Docker)**
 ```bash
-python src/kfold_training.py --folds 5 --model neurosnake_ca
+docker build -t phoenix:latest .
+docker run -p 8000:8000 phoenix:latest
 ```
 
-### 2.5 Deployment (ONNX)
-Export for edge devices:
+**Option B: Edge Deployment (INT8)**
 ```bash
-python src/export_onnx.py \
-    --model-path results/neurosnake_best.h5 \
-    --output-path deploy/model.onnx
+python src/int8_quantization.py \
+    --model-path results/neurokan_best.h5 \
+    --output-path deploy/model_int8.tflite
 ```
+
+---
+
+## 2. Reproducing Paper Results
+
+To achieve the results cited in `RESEARCH_PAPER_2_0.md`:
+
+1.  **Deduplicate**: Ensure cross-split duplicates are removed.
+2.  **Cross-Validation**: Run 5-Fold CV to get robust metrics.
+    ```bash
+    python src/kfold_training.py --folds 5 --model neurokan
+    ```
+3.  **Evaluate**: Generate the full Classification Report (with Specificity/MCC).
+    ```bash
+    python one_click_train_test.py --mode test --model-path results/neurokan_best.h5
+    ```
 
 ---
 
 ## 3. Architecture Details
 
-### 3.1 NeuroSnake
+### 3.1 NeuroKAN
 Combines:
-- **SnakeConvBlock**: Dynamic Snake Convolutions.
-- **CoordinateAttention**: For spatial awareness (default).
-- **MobileViT**: For global context.
+- **SnakeConvBlock**: Dynamic Snake Convolutions to trace tumor edges.
+- **KANDense**: FastKAN layers (RBF-based) for the classification head.
+- **Attention**: Coordinate Attention (default) for spatial awareness.
 
-### 3.2 Optimizer & Loss
-- **Adan**: Adaptive Nesterov Momentum.
-- **Log-Cosh Dice Loss**: `log(cosh(1 - Dice))`. Smooth, robust to outliers.
-- **Focal Loss**: Focuses on hard examples.
+### 3.2 Compound Loss
+$$ L = L_{Focal} + L_{Dice} + 0.5 \cdot L_{Boundary} $$
+Optimizes for:
+- Class Imbalance (Focal)
+- Area Overlap (Dice)
+- Edge Sharpness (Boundary)
 
 ---
 
-## 4. File Structure
+## 4. Ethical Considerations & Error Analysis
+
+### 4.1 Ethics
+- **Bias**: Ensure training data covers diverse demographics.
+- **Usage**: This is a decision support tool, NOT a replacement for a radiologist.
+
+### 4.2 Error Analysis
+- **False Negatives**: Primarily occur in low-contrast, motion-blurred scans.
+- **Mitigation**: The system uses Uncertainty Quantification (Entropy) to flag these low-confidence predictions for manual review.
+
+---
+
+## 5. File Structure
 
 ```
 project/
 ├── src/
-│   ├── train_phoenix.py          # Main training with AMP
+│   ├── train_phoenix.py          # Main training with AMP/NeuroKAN
 │   ├── kfold_training.py         # 5-Fold CV
+│   ├── serve.py                  # FastAPI Server
 │   ├── export_onnx.py            # ONNX Export
-│   ├── phoenix_optimizer.py      # Adan, Log-Cosh Dice, Focal
-│   ├── data_deduplication.py     # pHash Deduplication
-│   ├── physics_informed_augmentation.py # MRI Augmentation
+│   ├── phoenix_optimizer.py      # Adan, Boundary Loss, etc.
+│   ├── clinical_postprocessing.py # TTA, Grad-CAM, Uncertainty
 │   └── ...
 ├── models/
-│   ├── neurosnake_model.py       # Main Architecture
+│   ├── neurokan_model.py         # NeuroKAN Architecture
+│   ├── kan_layer.py              # FastKAN Layer
 │   ├── dynamic_snake_conv.py     # Deformable Conv
-│   ├── coordinate_attention.py   # Spatial Attention
-│   └── sevector_attention.py     # Channel Attention
-└── ...
+│   └── ...
+├── Dockerfile                    # Production container
+└── RESEARCH_PAPER_2_0.md         # Full Academic Paper
 ```
 
 ---

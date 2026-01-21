@@ -1,108 +1,56 @@
 # Quick Start Guide
 
-## Getting Started in 5 Minutes
+## Prerequisites
+- Python 3.10+
+- TensorFlow 2.10+
+- GPU recommended (but not required)
 
-### 1. Setup Environment
+## Installation
 
-```bash
-# Clone repository
-git clone https://github.com/Vikaash-dev/Ai-research-paper-and-implementation-of-brain-tumor-detection-.git
-cd Ai-research-paper-and-implementation-of-brain-tumor-detection-
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/Vikaash-dev/Ai-research-paper-and-implementation-of-brain-tumor-detection-.git
+   cd Ai-research-paper-and-implementation-of-brain-tumor-detection-
+   ```
 
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+2. Install dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-# Install dependencies
-pip install -r requirements.txt
-```
+## Production Deployment (Docker)
 
-### 2. Prepare Dataset
-
-```bash
-# Create directory structure
-python setup_data.py --create
-
-# Organize your images:
-# - Place tumor MRI images in: data/train/tumor/
-# - Place non-tumor MRI images in: data/train/no_tumor/
-# - Do the same for validation/ and test/ directories
-
-# Verify setup
-python setup_data.py --check
-```
-
-### 3. Train Model
+To run the API server in a container:
 
 ```bash
-# Train with default settings
-python src/train.py
+# Build image
+docker build -t phoenix-protocol:latest .
 
-# This will:
-# - Train for 50 epochs (with early stopping)
-# - Save best model to models/saved_models/
-# - Take ~2 hours on GPU, longer on CPU
+# Run container (exposing port 8000)
+docker run -p 8000:8000 phoenix-protocol:latest
 ```
 
-### 4. Evaluate Model
+The API will be available at `http://localhost:8000`. Documentation at `http://localhost:8000/docs`.
+
+## Training (NeuroKAN)
+
+Train the SOTA NeuroKAN architecture with Mixed Precision:
 
 ```bash
-# Evaluate on test set
-python src/evaluate.py
-
-# Results saved to results/ directory
+python src/train_phoenix.py \
+    --model-type neurokan \
+    --mixed-precision \
+    --epochs 50 \
+    --data-dir ./data
 ```
 
-### 5. Make Predictions
+## INT8 Quantization
+
+Create an optimized INT8 model for edge devices:
 
 ```bash
-# Interactive prediction mode
-python src/predict.py
-
-# Or use in Python:
-# from src.predict import load_model, predict_single_image
-# model = load_model()
-# result = predict_single_image(model, 'path/to/image.jpg')
+python src/int8_quantization.py \
+    --model-path results/neurokan_best.h5 \
+    --output-path deploy/neurokan_int8.tflite \
+    --data-dir ./data
 ```
-
-## Troubleshooting
-
-### No GPU Available
-- Install CUDA and cuDNN for GPU acceleration
-- Or train on CPU (will be slower)
-
-### Out of Memory
-- Reduce `BATCH_SIZE` in config.py (try 16 or 8)
-- Reduce image size (try 128x128 instead of 224x224)
-
-### Low Accuracy
-- Need more training data (aim for 1000+ images per class)
-- Increase training epochs
-- Try data augmentation (already enabled by default)
-
-### Import Errors
-- Ensure you're in the project root directory
-- Activate virtual environment
-- Reinstall requirements: `pip install -r requirements.txt`
-
-## Tips
-
-- **Start Small**: Test with a small dataset first (~100 images)
-- **Use GPU**: Training is much faster with GPU (hours vs. days)
-- **Monitor Training**: Check TensorBoard: `tensorboard --logdir=./logs`
-- **Backup Models**: Save your trained models regularly
-- **Document Results**: Keep track of experiments and hyperparameters
-
-## Next Steps
-
-1. Read the full [README.md](README.md)
-2. Review the [Research Paper](Research_Paper_Brain_Tumor_Detection.md)
-3. Experiment with hyperparameters in [config.py](config.py)
-4. Try different architectures in [models/cnn_model.py](models/cnn_model.py)
-
-## Need Help?
-
-- Check GitHub Issues
-- Review documentation
-- Read research paper for background
-- Contact: [@Vikaash-dev](https://github.com/Vikaash-dev)
