@@ -118,44 +118,72 @@ class EfficientQuantizer:
         
         logger.info(f"Collecting statistics from {len(self.calibration_data)} calibration samples...")
         
-        # Create intermediate models to extract layer outputs
-        for i, layer in enumerate(self.model.layers):
-            if not hasattr(layer, 'weights') or len(layer.weights) == 0:
-                continue
+        # Identify layers to collect stats for
+        target_layers = []
+        for layer in self.model.layers:
+            if hasattr(layer, 'weights') and len(layer.weights) > 0:
+                target_layers.append(layer)
+
+        if not target_layers:
+            logger.warning("No layers with weights found to collect statistics.")
+            return
+
+        try:
+            # Create a single intermediate model for all layers to avoid repeated graph construction
+            intermediate_model = tf.keras.Model(
+                inputs=self.model.input,
+                outputs=[layer.output for layer in target_layers]
+            )
             
-            try:
-                # Get layer output
-                intermediate_model = tf.keras.Model(
-                    inputs=self.model.input,
-                    outputs=layer.output
-                )
+            # Initialize storage for outputs
+            layer_outputs = {layer.name: [] for layer in target_layers}
+
+            batch_size = 32
+            num_samples = min(len(self.calibration_data), self.num_calibration_samples)
+
+            # Run prediction in batches
+            for j in range(0, num_samples, batch_size):
+                batch = self.calibration_data[j:j+batch_size]
+                batch_predictions = intermediate_model.predict(batch, verbose=0)
                 
-                # Run calibration data
-                outputs = []
-                batch_size = 32
-                for j in range(0, min(len(self.calibration_data), self.num_calibration_samples), batch_size):
-                    batch = self.calibration_data[j:j+batch_size]
-                    output = intermediate_model.predict(batch, verbose=0)
-                    outputs.append(output)
+                # If there's only one target layer, batch_predictions is not a list
+                if len(target_layers) == 1:
+                    batch_predictions = [batch_predictions]
                 
-                outputs = np.concatenate(outputs, axis=0)
-                
-                # Collect statistics
-                self.layer_stats[layer.name] = {
-                    'min': np.min(outputs),
-                    'max': np.max(outputs),
-                    'mean': np.mean(outputs),
-                    'std': np.std(outputs),
-                    'percentile_1': np.percentile(outputs, 1),
-                    'percentile_99': np.percentile(outputs, 99)
-                }
-                
-                logger.debug(f"Layer {layer.name}: min={self.layer_stats[layer.name]['min']:.4f}, "
-                           f"max={self.layer_stats[layer.name]['max']:.4f}")
+                for i, layer in enumerate(target_layers):
+                    layer_outputs[layer.name].append(batch_predictions[i])
             
-            except Exception as e:
-                logger.warning(f"Could not collect stats for layer {layer.name}: {e}")
-                continue
+            # Process each layer's data
+            for layer in target_layers:
+                try:
+                    # Concatenate all batch outputs for this layer
+                    full_output = np.concatenate(layer_outputs[layer.name], axis=0)
+
+                    # Clear the list to free memory
+                    del layer_outputs[layer.name]
+
+                    # Collect statistics
+                    self.layer_stats[layer.name] = {
+                        'min': np.min(full_output),
+                        'max': np.max(full_output),
+                        'mean': np.mean(full_output),
+                        'std': np.std(full_output),
+                        'percentile_1': np.percentile(full_output, 1),
+                        'percentile_99': np.percentile(full_output, 99)
+                    }
+
+                    logger.debug(f"Layer {layer.name}: min={self.layer_stats[layer.name]['min']:.4f}, "
+                               f"max={self.layer_stats[layer.name]['max']:.4f}")
+
+                    # Free the full output array
+                    del full_output
+
+                except Exception as e:
+                    logger.warning(f"Could not collect stats for layer {layer.name}: {e}")
+                    continue
+
+        except Exception as e:
+            logger.error(f"Error during statistics collection: {e}")
         
         logger.info(f"Statistics collected for {len(self.layer_stats)} layers")
     
