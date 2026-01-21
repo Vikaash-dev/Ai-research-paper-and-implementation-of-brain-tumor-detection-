@@ -201,7 +201,8 @@ class NeuroSnakeModel:
         num_classes=config.NUM_CLASSES,
         use_mobilevit=True,
         dropout_rate=0.3,
-        use_separable_attention=True
+        use_separable_attention=True,
+        use_snake_conv=True
     ):
         """
         Create NeuroSnake model.
@@ -223,21 +224,36 @@ class NeuroSnakeModel:
         x = layers.BatchNormalization(name='stem_bn')(x)
         x = layers.Activation('relu', name='stem_act')(x)
         
-        # Stage 2: Snake Conv Block 1 (Stride 4)
-        # Start using DSC to capture irregular features
-        x = SnakeConvBlock(64, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block1')(x)
+        # Helper to choose between Snake Conv and Standard Conv
+        def ConvBlock(filters, kernel_size=3, strides=1, dropout_rate=0.0, name='conv'):
+            if use_snake_conv:
+                return SnakeConvBlock(filters, kernel_size, strides, dropout_rate=dropout_rate, name=name)
+            else:
+                # Standard Conv Block equivalent
+                x_in = layers.Input(shape=(None, None, None)) # Placeholder
+                def apply(x):
+                    h = layers.Conv2D(filters, kernel_size, strides=strides, padding='same', name=f'{name}_std')(x)
+                    h = layers.BatchNormalization(name=f'{name}_bn')(h)
+                    h = layers.Activation('relu', name=f'{name}_act')(h)
+                    if dropout_rate > 0:
+                        h = layers.Dropout(dropout_rate, name=f'{name}_drop')(h)
+                    return h
+                return apply
+
+        # Stage 2: Conv Block 1 (Stride 4)
+        x = ConvBlock(64, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='block1')(x)
         x = layers.MaxPooling2D(2, name='pool1')(x)
         
-        # Stage 3: Snake Conv Block 2 (Stride 8)
-        x = SnakeConvBlock(128, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block2')(x)
+        # Stage 3: Conv Block 2 (Stride 8)
+        x = ConvBlock(128, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='block2')(x)
         x = layers.MaxPooling2D(2, name='pool2')(x)
         
-        # Stage 4: Snake Conv Block 3 (Stride 16)
-        x = SnakeConvBlock(256, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block3')(x)
+        # Stage 4: Conv Block 3 (Stride 16)
+        x = ConvBlock(256, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='block3')(x)
         x = layers.MaxPooling2D(2, name='pool3')(x)
         
-        # Stage 5: Deepest layer with optional MobileViT for global context
-        x = SnakeConvBlock(512, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block4')(x)
+        # Stage 5: Deepest layer
+        x = ConvBlock(512, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='block4')(x)
         
         if use_mobilevit:
             # Add MobileViT block for global context (e.g., mass effect)
