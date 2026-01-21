@@ -7,7 +7,7 @@ import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers
 import numpy as np
-from models.dynamic_snake_conv import SnakeConvBlock
+from src.models.dynamic_snake_conv import SnakeConvBlock
 
 class SpectralGatingBlock(layers.Layer):
     """

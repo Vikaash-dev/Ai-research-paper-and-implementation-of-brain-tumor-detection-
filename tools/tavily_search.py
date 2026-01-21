@@ -7,12 +7,13 @@ import urllib.error
 def tavily_search(query, max_results=5):
     """
     Performs a search using the Tavily API using standard library urllib.
+    Requires TAVILY_API_KEY environment variable.
     """
     url = "https://api.tavily.com/search"
 
-    # Try to get key from env, fallback to the provided dev key if not set
-    # In a real production environment, this fallback should be removed.
-    api_key = os.environ.get("TAVILY_API_KEY", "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")
+    api_key = os.environ.get("TAVILY_API_KEY")
+    if not api_key:
+        return {"error": "TAVILY_API_KEY environment variable not set."}
 
     payload = {
         "api_key": api_key,
