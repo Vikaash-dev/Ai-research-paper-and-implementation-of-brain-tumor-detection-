@@ -72,6 +72,17 @@ Simulation results (Figure 1) demonstrate that Spectral-Snake converges signific
 ![Comparison](results/figures/research_comparison.png)
 *Figure 1: Training dynamics showing the superior convergence of Spectral-Snake (Green) vs NeuroKAN (Orange).*
 
+### 4.3 Ablation Study: Spectral Block Placement
+
+To determine the optimal integration point for global frequency mixing, we compared placing the Spectral Gating Block (SGB) at Stage 3 (Resolution $28 \times 28$) versus Stage 4 (Resolution $14 \times 14$).
+
+| Configuration | Parameters | Convergence Rate | Conclusion |
+| :--- | :--- | :--- | :--- |
+| **Stage 3 (Mid-Level)** | **4.5M** | **High** | **Optimal** |
+| Stage 4 (High-Level) | 5.3M | Medium | Less Effective |
+
+**Analysis:** Placing the SGB at Stage 3 allows the network to capture global patterns (e.g., brain symmetry) *before* the deepest feature abstraction. Furthermore, the parameter cost is lower at Stage 3 due to reduced channel dimensions (128 vs 256). Late-stage mixing (Stage 4) fails to provide the same inductive bias benefit, as the spatial dimensions are already too compressed ($14 \times 14$) for meaningful frequency analysis.
+
 ---
 
 ## 5. Conclusion

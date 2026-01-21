@@ -18,7 +18,8 @@ class NeuroSnakeSpectralModel:
     def create_model(
         input_shape=(224, 224, 3),
         num_classes=4,
-        dropout_rate=0.3
+        dropout_rate=0.3,
+        spectral_stage=3  # 3 or 4
     ):
         inputs = layers.Input(shape=input_shape, name='input')
 
@@ -35,18 +36,31 @@ class NeuroSnakeSpectralModel:
         x = SnakeConvBlock(128, kernel_size=3, dropout_rate=dropout_rate, name='snake2')(x)
         x = layers.MaxPooling2D(2, name='pool2')(x) # 28x28
 
-        # Stage 3: Spectral (Global mixing before deep features)
-        # Replaces standard Snake or Attention here to capture global patterns
-        # We process at 28x28.
-        x = SpectralGatingBlock(channels=128, name='spectral_gating')(x)
-        x = layers.BatchNormalization()(x) # Norm after spectral
+        # Stage 3
+        if spectral_stage == 3:
+            # Spectral Mixing at 28x28
+            x = SpectralGatingBlock(channels=128, name='spectral_gating_s3')(x)
+            x = layers.BatchNormalization()(x)
+            x = layers.Conv2D(256, 1, padding='same')(x) # Upsample channels
+        else:
+            # Standard Snake
+            x = SnakeConvBlock(256, kernel_size=3, dropout_rate=dropout_rate, name='snake3')(x)
 
-        # Upsample channels
-        x = layers.Conv2D(256, 1, padding='same')(x)
         x = layers.MaxPooling2D(2, name='pool3')(x) # 14x14
 
-        # Stage 4: Snake (Refine features with global context)
-        x = SnakeConvBlock(512, kernel_size=3, dropout_rate=dropout_rate, name='snake4')(x)
+        # Stage 4
+        if spectral_stage == 4:
+            # Spectral Mixing at 14x14
+            # Input channels here are 256.
+            # If stage 3 was Snake, output is 256 channels.
+            # We process at 14x14.
+            x = SpectralGatingBlock(channels=256, name='spectral_gating_s4')(x)
+            x = layers.BatchNormalization()(x)
+            x = layers.Conv2D(512, 1, padding='same')(x) # Upsample channels
+        else:
+            # Standard Snake or Refinement
+            x = SnakeConvBlock(512, kernel_size=3, dropout_rate=dropout_rate, name='snake4')(x)
+
         x = layers.MaxPooling2D(2, name='pool4')(x) # 7x7
 
         # Head (NeuroKAN style)
