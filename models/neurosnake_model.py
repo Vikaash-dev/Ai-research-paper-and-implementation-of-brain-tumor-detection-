@@ -10,7 +10,7 @@ vs SEVector (position-destroying via global average pooling).
 import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers
-from models.dynamic_snake_conv import DynamicSnakeConv2D, SnakeConvBlock
+from src.models.dynamic_snake_conv import DynamicSnakeConv2D, SnakeConvBlock
 import config
 
 # Import attention modules
