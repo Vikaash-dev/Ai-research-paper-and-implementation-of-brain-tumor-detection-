@@ -168,7 +168,7 @@ def get_model_summary(model):
     
     # For more detailed breakdown, we can use trainable_weights
     # Note: This is kept for completeness but model.count_params() is more efficient
-    trainable_count = sum([tf.size(w).numpy() for w in model.trainable_weights])
+    trainable_count = sum([w.shape.num_elements() for w in model.trainable_weights])
     non_trainable_count = total_params - trainable_count
     
     print(f"\nTotal Parameters: {total_params:,}")
