@@ -1,7 +1,7 @@
 # LLM Context File: Phoenix Protocol - Complete Project Understanding
 
-**Version**: 3.1 (Reinvented - NeuroKAN + Production Ready)
-**Date**: January 6, 2026
+**Version**: 3.2 (Production SOTA + HPO)
+**Date**: January 06, 2026
 **Purpose**: Definitive source of truth for the Phoenix Protocol AI system.
 
 ---
@@ -21,7 +21,7 @@
 ### 1. Backbone: Dynamic Snake Convolutions
 - **File**: `models/dynamic_snake_conv.py`
 - **Function**: Deforms kernels to follow tumor boundaries (spiculated margins).
-- **Tech**: Learnable offsets + bilinear sampling.
+- **Tech**: Learnable offsets + bilinear sampling + L2 Regularization.
 
 ### 2. Attention: Dual-Mode
 - **File**: `models/coordinate_attention.py` (Spatial) & `models/sevector_attention.py` (Channel).
@@ -36,9 +36,9 @@
 
 ## 🛠️ Infrastructure & Tools
 
-### Training
-- **File**: `src/train_phoenix.py`
-- **Features**: Mixed Precision (AMP), Adan Optimizer, Robust Seeding.
+### Training & Optimization
+- **File**: `src/train_phoenix.py` (Main Loop), `src/hyperparameter_tuning.py` (Optuna HPO).
+- **Features**: Mixed Precision (AMP), Adan/AdamW Optimizer, Robust Seeding, Gradient Clipping.
 - **Validation**: `src/kfold_training.py` (5-Fold Stratified).
 
 ### Loss Functions
@@ -56,13 +56,14 @@
 
 ---
 
-## 📊 Feature Status Matrix (v3.1)
+## 📊 Feature Status Matrix (v3.2)
 
 | Feature | Status | Implementation File |
 | :--- | :--- | :--- |
 | **NeuroKAN Architecture** | ✅ | `models/neurokan_model.py` |
 | **KAN Layer (FastKAN)** | ✅ | `models/kan_layer.py` |
 | **Boundary Loss** | ✅ | `src/phoenix_optimizer.py` |
+| **Hyperparameter Tuning (HPO)**| ✅ | `src/hyperparameter_tuning.py` |
 | **Dynamic Snake Conv** | ✅ | `models/dynamic_snake_conv.py` |
 | **Coordinate/SE Attention**| ✅ | `models/coordinate_attention.py` |
 | **Log-Cosh Dice Loss** | ✅ | `src/phoenix_optimizer.py` |
@@ -78,17 +79,18 @@
 ## 🚀 Quick Start (Reinvented)
 
 ```bash
-# Train the new NeuroKAN model
+# Tune Hyperparameters
+python src/hyperparameter_tuning.py --trials 20
+
+# Train with optimized settings
 python src/train_phoenix.py \
     --model-type neurokan \
     --mixed-precision \
+    --optimizer adan \
     --epochs 100
 
 # Run API Server
 python src/serve.py
-
-# Export for deployment
-python src/export_onnx.py --model-path results/neurokan_best.h5 --output-path deploy/neurokan.onnx
 ```
 
 ---

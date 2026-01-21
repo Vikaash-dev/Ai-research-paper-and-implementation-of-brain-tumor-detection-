@@ -3,7 +3,7 @@
 **Date:** January 06, 2026
 **Project:** Lightweight Neuro-Oncology AI Optimization
 **Architecture:** NeuroKAN (Dynamic Snake Convolutions + Kolmogorov-Arnold Networks)
-**Version:** 3.1 (Production SOTA)
+**Version:** 3.2 (Production SOTA)
 
 ---
 
@@ -15,8 +15,8 @@ The Phoenix Protocol is a production-grade system for detecting brain tumors fro
 **Key Features**:
 - **NeuroKAN Architecture**: Snake Conv backbone + KAN classification head.
 - **Advanced Attention**: Configurable Coordinate (Spatial) or SEVector (Channel) attention.
-- **Robust Training**: Adan/AdamW Optimizer, Log-Cosh Dice + Boundary Loss, Mixed Precision (AMP).
-- **Clinical Integrity**: pHash Deduplication, Physics-Informed Augmentation.
+- **Robust Training**: Adan Optimizer, Log-Cosh Dice + Boundary Loss, Mixed Precision (AMP).
+- **AutoML**: Automated Hyperparameter Optimization via Optuna.
 - **Production Support**: Docker, API Serving, ONNX Export, INT8 Quantization.
 
 ---
@@ -34,7 +34,13 @@ Clean the dataset to prevent leakage:
 python src/data_deduplication.py --data-dir ./data --remove-duplicates
 ```
 
-### 1.3 Training (SOTA Mode)
+### 1.3 Hyperparameter Optimization
+Find the best configuration for your specific dataset:
+```bash
+python src/hyperparameter_tuning.py --trials 20
+```
+
+### 1.4 Training (SOTA Mode)
 Train the NeuroKAN model with Mixed Precision:
 ```bash
 python src/train_phoenix.py \
@@ -45,7 +51,7 @@ python src/train_phoenix.py \
     --data-dir ./data
 ```
 
-### 1.4 Production Deployment
+### 1.5 Production Deployment
 **Option A: API Server (Docker)**
 ```bash
 docker build -t phoenix:latest .
@@ -113,6 +119,7 @@ project/
 ├── src/
 │   ├── train_phoenix.py          # Main training with AMP/NeuroKAN
 │   ├── kfold_training.py         # 5-Fold CV
+│   ├── hyperparameter_tuning.py  # AutoML (Optuna)
 │   ├── serve.py                  # FastAPI Server
 │   ├── export_onnx.py            # ONNX Export
 │   ├── phoenix_optimizer.py      # Adan, Boundary Loss, etc.
