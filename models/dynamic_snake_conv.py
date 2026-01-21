@@ -84,6 +84,7 @@ class DynamicSnakeConv2D(layers.Layer):
             padding=self.padding.lower(),
             dilation_rate=self.dilation_rate,
             kernel_initializer='zeros',  # Initialize to zero for identity deformation
+            kernel_regularizer=keras.regularizers.l2(1e-4), # Regularize offsets to prevent extreme deformation
             name='offset_conv'
         )
         

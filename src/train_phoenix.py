@@ -294,12 +294,39 @@ def train_phoenix_protocol(
     print(f"   - Learning rate: {learning_rate}")
     print(f"   - Loss: Focal Loss")
     
+    # Calculate class weights for imbalance handling
+    # (Assuming binary/multi-class folder structure)
+    class_weights = None
+    try:
+        # Quick scan to get counts (simplified)
+        class_counts = {}
+        total_samples = 0
+        for class_name in os.listdir(train_dir):
+            class_path = os.path.join(train_dir, class_name)
+            if os.path.isdir(class_path):
+                count = len(os.listdir(class_path))
+                class_counts[class_name] = count
+                total_samples += count
+
+        if total_samples > 0:
+            num_classes = len(class_counts)
+            class_weights = {}
+            for i, class_name in enumerate(sorted(class_counts.keys())):
+                # Weight = Total / (NumClasses * ClassCount)
+                weight = total_samples / (num_classes * class_counts[class_name])
+                class_weights[i] = weight
+            print(f"   - Class Weights: {class_weights}")
+    except Exception as e:
+        print(f"   - Could not calculate class weights: {e}")
+
     optimizer = create_adan_optimizer(
         learning_rate=learning_rate,
         beta1=0.98,
         beta2=0.92,
         beta3=0.99,
-        weight_decay=0.02
+        weight_decay=0.02,
+        # Gradient clipping
+        global_clipnorm=1.0
     )
     
     if use_mixed_precision:
@@ -344,6 +371,7 @@ def train_phoenix_protocol(
         validation_data=val_ds,
         epochs=epochs,
         callbacks=callbacks,
+        class_weight=class_weights,
         verbose=1
     )
     
