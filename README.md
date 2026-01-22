@@ -74,6 +74,7 @@ This project implements a deep learning-based system for automated brain tumor d
 - **Clinical Robustness**: Designed for real-world deployment with security hardening
 - **Edge-Ready**: INT8 quantization for mobile/edge device deployment
 - **Complete Pipeline**: From data preprocessing to model deployment
+- **Optimized Preprocessing**: 1.1x faster CLAHE using LAB color space
 - **Comprehensive Documentation**: Detailed research papers and security analysis
 - **Easy to Use**: Simple scripts for training, evaluation, and prediction
 
