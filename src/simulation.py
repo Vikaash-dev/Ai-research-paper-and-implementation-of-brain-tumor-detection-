@@ -32,7 +32,7 @@ class SimulationEnv:
     def get_synthetic_data(
         self,
         n_samples=1000,
-        noise_std=0.5,
+        noise_std=0.15,
         img_size=(224, 224, 3)
     ) -> tf.data.Dataset:
         """

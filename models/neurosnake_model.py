@@ -218,6 +218,10 @@ class NeuroSnakeModel:
         # Stage 5: Deepest layer with optional MobileViT for global context
         x = SnakeConvBlock(512, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block4')(x)
         
+        # Upgrade: Add SEVector Attention for feature recalibration
+        if SEVECTOR_AVAILABLE:
+            x = SEVectorBlock(filters=512, reduction_ratio=16, name='sevector_block')(x)
+
         if use_mobilevit:
             # Add MobileViT block for global context (e.g., mass effect)
             # Wrapped in large-kernel convs for robustness against patchifying artifacts

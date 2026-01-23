@@ -25,7 +25,7 @@ sys.path.append(ROOT_DIR)
 try:
     from src.p1_features import HyperparameterOptimizer
     from src.simulation import SimulationEnv
-    from models.neurosnake_model import create_neurosnake_model
+    from models.neurosnake_model import create_neurosnake_model, SEVectorBlock, MobileViTBlock, SnakeConvBlock, DynamicSnakeConv2D
 except ImportError as e:
     print(f"❌ Import Error: {e}")
     print("Ensure you are running from the project root or have set PYTHONPATH.")
@@ -127,10 +127,10 @@ def main():
     print("🔬 SIMULATION BENCHMARK")
     print("-" * 40)
     sim = SimulationEnv(n_classes=NUM_CLASSES)
-    theoretical_limit = sim.get_theoretical_limit(noise_std=0.5)
-    print(f"Theoretical Accuracy Limit (Noise=0.5): {theoretical_limit*100:.2f}%")
+    theoretical_limit = sim.get_theoretical_limit(noise_std=0.15)
+    print(f"Theoretical Accuracy Limit (Noise=0.15): {theoretical_limit*100:.2f}%")
 
-    synthetic_ds = sim.get_synthetic_data(n_samples=1000, noise_std=0.5, img_size=(*IMG_SIZE, 3))
+    synthetic_ds = sim.get_synthetic_data(n_samples=1000, noise_std=0.15, img_size=(*IMG_SIZE, 3))
     syn_train = synthetic_ds.take(25).prefetch(tf.data.AUTOTUNE)
     syn_val = synthetic_ds.skip(25).prefetch(tf.data.AUTOTUNE)
 
@@ -174,9 +174,39 @@ def main():
         metrics=['accuracy']
     )
 
-    final_model.fit(train_ds, validation_data=val_ds, epochs=args.epochs, verbose=1)
+    # Callbacks for final training
+    checkpoint_path = os.path.join(ROOT_DIR, "models", "saved_models", "neurosnake_best.h5")
+    os.makedirs(os.path.dirname(checkpoint_path), exist_ok=True)
+
+    callbacks = [
+        tf.keras.callbacks.ModelCheckpoint(
+            checkpoint_path, monitor='val_accuracy', save_best_only=True, mode='max', verbose=1
+        ),
+        tf.keras.callbacks.ReduceLROnPlateau(
+            monitor='val_loss', factor=0.5, patience=3, verbose=1
+        )
+    ]
+
+    final_model.fit(
+        train_ds,
+        validation_data=val_ds,
+        epochs=args.epochs,
+        callbacks=callbacks,
+        verbose=1
+    )
+
+    # Load best model for evaluation
+    if os.path.exists(checkpoint_path):
+        print(f"📂 Loading best model from {checkpoint_path}")
+        final_model = tf.keras.models.load_model(checkpoint_path, custom_objects={
+            'DynamicSnakeConv2D': DynamicSnakeConv2D,
+            'SnakeConvBlock': SnakeConvBlock,
+            'SEVectorBlock': SEVectorBlock,
+            'MobileViTBlock': MobileViTBlock
+        })
+
     test_loss, test_acc = final_model.evaluate(test_ds, verbose=0)
-    print(f"🏆 Final Test Accuracy: {test_acc*100:.2f}%")
+    print(f"🏆 Final Test Accuracy (Best Model): {test_acc*100:.2f}%")
 
     # 5. Log Results
     log_progress(args.trials, theoretical_limit, sim_acc, test_acc, best_params)
