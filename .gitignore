@@ -113,3 +113,4 @@ v*/logs/
 v*/results/
 v*/checkpoint/
 v*/tensorboard_logs/
+data/

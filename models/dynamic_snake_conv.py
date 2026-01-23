@@ -217,21 +217,26 @@ class DynamicSnakeConv2D(layers.Layer):
             kernel_w: Kernel width
             
         Returns:
-            Base grid tensor
+            Base grid tensor (1, height, width, num_points, 2)
         """
-        # Create kernel offset coordinates
+        # 1. Image grid (absolute coordinates)
+        y_img = tf.range(height, dtype=tf.float32)
+        x_img = tf.range(width, dtype=tf.float32)
+        y_img, x_img = tf.meshgrid(y_img, x_img, indexing='ij')
+        img_grid = tf.stack([y_img, x_img], axis=-1) # [height, width, 2]
+        img_grid = tf.expand_dims(tf.expand_dims(img_grid, 0), 3) # [1, height, width, 1, 2]
+
+        # 2. Kernel offsets (relative)
         kernel_y = tf.range(-(kernel_h // 2), kernel_h // 2 + 1, dtype=tf.float32)
         kernel_x = tf.range(-(kernel_w // 2), kernel_w // 2 + 1, dtype=tf.float32)
         kernel_y, kernel_x = tf.meshgrid(kernel_y, kernel_x, indexing='ij')
+        kernel_grid = tf.stack([kernel_y, kernel_x], axis=-1) # [kh, kw, 2]
+        kernel_grid = tf.reshape(kernel_grid, [1, 1, 1, -1, 2]) # [1, 1, 1, num_points, 2]
         
-        kernel_grid = tf.stack([kernel_y, kernel_x], axis=-1)
-        kernel_grid = tf.reshape(kernel_grid, [-1, 2])
+        # 3. Combine to get absolute sampling coordinates
+        base_grid = img_grid + kernel_grid # [1, height, width, num_points, 2]
         
-        # Broadcast to output spatial dimensions
-        kernel_grid = tf.expand_dims(tf.expand_dims(kernel_grid, 0), 0)
-        kernel_grid = tf.tile(kernel_grid, [1, height, width, 1, 1])
-        
-        return kernel_grid
+        return base_grid
     
     def _bilinear_sample(self, inputs, grid):
         """
