@@ -32,11 +32,11 @@ ENV/
 # !data/.gitkeep
 
 # Model files (large binary files)
-models/saved_models/*.h5
+# models/saved_models/*.h5
 models/saved_models/*.pb
 models/saved_models/*.keras
 *.hdf5
-*.h5
+# *.h5
 
 # Logs
 logs/
