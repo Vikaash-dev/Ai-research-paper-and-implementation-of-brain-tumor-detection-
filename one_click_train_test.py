@@ -89,6 +89,7 @@ def train_model(args):
     
     # Import training modules
     try:
+        import numpy as np
         import tensorflow as tf
         from models.neurosnake_model import (
             create_neurosnake_model, 
@@ -222,12 +223,90 @@ def train_model(args):
     print("  For full training, ensure data is properly prepared in data/ directory")
     print()
     
-    # Create a simple data generator (placeholder - real implementation needed)
-    print("  ⚠ Data generators not fully implemented in one-click script")
-    print("  Use src/train_phoenix.py for full training pipeline")
-    print()
+    # Create data generators
+    print("  Creating data generators...")
+
+    # Helper for preprocessing
+    def preprocess_image(image, label):
+        image = tf.cast(image, tf.float32) / 255.0
+        return image, label
+
+    # Physics-informed augmentation function wrapper
+    def apply_physics_augmentation(image, label):
+        def augment_fn(img):
+            return augmentor.augment(img.numpy())
+
+        augmented_image = tf.py_function(
+            func=augment_fn,
+            inp=[image],
+            Tout=tf.float32
+        )
+        augmented_image.set_shape([config.IMG_HEIGHT, config.IMG_WIDTH, 3])
+        return augmented_image, label
+
+    # Training dataset
+    train_ds = tf.keras.utils.image_dataset_from_directory(
+        'data/train',
+        image_size=(config.IMG_HEIGHT, config.IMG_WIDTH),
+        batch_size=config.BATCH_SIZE,
+        label_mode='categorical',
+        shuffle=True
+    )
+
+    train_ds = train_ds.map(preprocess_image, num_parallel_calls=tf.data.AUTOTUNE)
+
+    # Apply physics augmentation if available
+    train_ds = train_ds.unbatch()
+    train_ds = train_ds.map(apply_physics_augmentation, num_parallel_calls=tf.data.AUTOTUNE)
+    train_ds = train_ds.batch(config.BATCH_SIZE)
+    train_ds = train_ds.prefetch(tf.data.AUTOTUNE)
+
+    # Validation dataset
+    val_ds = tf.keras.utils.image_dataset_from_directory(
+        'data/val',
+        image_size=(config.IMG_HEIGHT, config.IMG_WIDTH),
+        batch_size=config.BATCH_SIZE,
+        label_mode='categorical',
+        shuffle=False
+    )
+    val_ds = val_ds.map(preprocess_image, num_parallel_calls=tf.data.AUTOTUNE)
+    val_ds = val_ds.prefetch(tf.data.AUTOTUNE)
     
     # Save model architecture
+    model_save_path = f"models/saved/neurosnake_{args.model_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.h5"
+
+    # Callbacks
+    callbacks = [
+        tf.keras.callbacks.ModelCheckpoint(
+            model_save_path,
+            monitor='val_accuracy',
+            save_best_only=True,
+            mode='max',
+            verbose=1
+        ),
+        tf.keras.callbacks.EarlyStopping(
+            monitor='val_loss',
+            patience=10,
+            restore_best_weights=True,
+            verbose=1
+        ),
+        tf.keras.callbacks.ReduceLROnPlateau(
+            monitor='val_loss',
+            factor=0.5,
+            patience=5,
+            min_lr=1e-7,
+            verbose=1
+        )
+    ]
+
+    # Run training
+    history = model.fit(
+        train_ds,
+        validation_data=val_ds,
+        epochs=args.epochs,
+        callbacks=callbacks,
+        verbose=1
+    )
     model_save_path = f"models/saved/neurosnake_{args.model_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.h5"
     print(f"  Model will be saved to: {model_save_path}")
     print()

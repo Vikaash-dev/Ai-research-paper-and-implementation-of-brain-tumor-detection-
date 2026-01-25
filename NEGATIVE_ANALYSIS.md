@@ -1,7 +1,7 @@
 # Negative Analysis: Phoenix Protocol Implementation
 **Critical Self-Assessment and Gap Analysis**
 
-Date: January 6, 2026  
+Date: January 25, 2026
 Role: Research Assistant - Neural Architectures Division
 
 ---
@@ -36,15 +36,13 @@ This document provides a critical negative analysis of the current Phoenix Proto
 
 **Current State**:
 - ✅ Physics-informed augmentation (elastic, Rician, inhomogeneity)
-- ❌ Missing: Skull stripping
-- ❌ Missing: N4 bias field correction
-- ❌ Missing: Histogram equalization/CLAHE
-- ❌ Missing: Z-score normalization per scan
+- ✅ `ClinicalPreprocessing` class implemented with skull stripping and bias correction
+- ❌ **Gap**: The `one_click_train_test.py` script does NOT apply `ClinicalPreprocessing` during training.
+- ❌ **Reason**: On-the-fly skull stripping (using OpenCV/morphology) and N4 bias correction (even simplified) are computationally expensive and throttle the GPU data pipeline.
 
 **Impact**:
-- Raw MRI scans contain skull, background noise
-- Bias fields can confuse texture analysis
-- Intensity variations across different scanners not handled
+- Training occurs on raw images (albeit augmented), skipping critical normalization steps found in clinical workflows.
+- Potential domain shift between training (raw) and inference (if clinical preprocessing is applied).
 
 **Comparison with Clinical Pipelines**:
 Most medical imaging pipelines include:
@@ -52,6 +50,8 @@ Most medical imaging pipelines include:
 2. N4 bias field correction
 3. Registration to atlas
 4. Normalization
+
+**Mitigation**: Offline preprocessing is preferred over on-the-fly for these heavy operations.
 
 ### 1.3 Post-Processing Pipeline - MISSING ❌
 
@@ -87,6 +87,16 @@ Most medical imaging pipelines include:
 - Raw DICOM files with metadata
 - Grade-specific labels (WHO Grade I-IV)
 
+### 1.5 Optimizer Implementation - DEVIATION ⚠️
+
+**Current State**:
+- `AdanOptimizer` rewritten for Keras 3 compatibility.
+- Uses manual state variable management (`self.m`, `self.v` lists) instead of internal Keras variable tracking in some methods.
+
+**Gap**:
+- While functional, this custom implementation might miss out on future Keras optimizations or serialization features if not strictly aligned with the latest API patterns.
+- Weight decay application in `update_step` vs global handling needs careful verification to avoid double application.
+
 ---
 
 ## Part 2: Comparison with GitHub SOTA Projects
@@ -119,8 +129,8 @@ Most medical imaging pipelines include:
 | Test-Time Augmentation | ✅ | ❌ | Missing |
 | Uncertainty Quantification | ✅ | ❌ | Missing |
 | Grad-CAM/Explainability | ✅ | ❌ | Missing |
-| Skull Stripping | ✅ | ❌ | Missing |
-| N4 Bias Correction | ✅ | ❌ | Missing |
+| Skull Stripping | ✅ | ❌ | Missing (in training loop) |
+| N4 Bias Correction | ✅ | ❌ | Missing (in training loop) |
 | DICOM Support | ✅ | ❌ | PNG/JPG only |
 | Mixed Precision | ✅ | ❌ | FP32 only |
 
@@ -237,7 +247,7 @@ Create a `RealWorldNoiseAugmentation` module with:
 2. ✅ Add comprehensive preprocessing pipeline
 3. ✅ Add post-processing with uncertainty quantification
 4. ✅ Implement Grad-CAM explainability
-5. ✅ Create one-click training/testing script
+5. ✅ Create one-click training/testing script (Partially Complete - Data Gen Added)
 
 ### Priority 2 (Important)
 1. Add test-time augmentation
@@ -252,25 +262,6 @@ Create a `RealWorldNoiseAugmentation` module with:
 3. Distillation from larger models
 4. Mixed precision training
 5. AutoML hyperparameter tuning
-
----
-
-## Part 6: Action Plan
-
-### Immediate Actions (This Commit)
-1. ✅ Create SEVector attention module
-2. ✅ Enhance preprocessing pipeline
-3. ✅ Add post-processing utilities
-4. ✅ Implement Grad-CAM visualization
-5. ✅ Create realistic noise augmentation
-6. ✅ Build one-click training script
-
-### Next Phase
-1. Collect/prepare noisy MRI dataset
-2. Implement 2.5D architecture variant
-3. Add cross-validation support
-4. Deploy model to edge device
-5. Clinical validation study
 
 ---
 
