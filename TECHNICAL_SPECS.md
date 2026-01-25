@@ -1,150 +1,72 @@
-# Technical Specifications
+# Technical Specifications: NeuroKAN System
 
-## System Requirements
-
-### Minimum Requirements
-- **OS**: Windows 10, macOS 10.14+, Ubuntu 18.04+
-- **CPU**: Intel Core i5 or equivalent (AVX2 support recommended)
-- **RAM**: 8 GB
-- **Storage**: 10 GB free space
-- **Python**: 3.10+
-- **GPU**: Not required (CPU training supported, but slow)
-
-### Recommended Requirements (Production)
-- **OS**: Ubuntu 22.04 LTS (Containerized)
-- **CPU**: Intel Core i7/i9 or AMD Ryzen 7/9
-- **RAM**: 32 GB+
-- **Storage**: 50 GB SSD
-- **Python**: 3.10+
-- **GPU**: NVIDIA GPU with 8+ GB VRAM (RTX 3070, A100, T4)
-- **CUDA**: 11.8 or higher
-- **cuDNN**: 8.6 or higher
-
-## Software Dependencies
-
-### Core Dependencies
-```
-tensorflow>=2.10.0
-keras>=2.10.0
-numpy>=1.23.0
-pandas>=1.5.0
-opencv-python-headless>=4.6.0
-Pillow>=9.2.0
-matplotlib>=3.6.0
-seaborn>=0.12.0
-scikit-learn>=1.1.0
-scipy>=1.9.0
-imagehash>=4.3.0
-tf2onnx>=1.14.0
-onnx>=1.13.0
-optuna>=3.1.0
-fastapi>=0.95.0
-uvicorn>=0.21.0
-```
-
-## Model Architecture
-
-### Input Specifications
-- **Input Shape**: (224, 224, 3)
-- **Color Space**: RGB
-- **Pixel Range**: [0, 1] (normalized)
-- **Data Type**: float32 / float16 (Mixed Precision)
-
-### NeuroKAN Architecture (SOTA)
-
-**Backbone (Dynamic Snake Convolution):**
-- **Stem**: Conv2D(32, 3x3), BatchNorm, ReLU
-- **Stage 1**: SnakeConv(64), CoordinateAttention(64), MaxPool
-- **Stage 2**: SnakeConv(128), CoordinateAttention(128), MaxPool
-- **Stage 3**: SnakeConv(256), CoordinateAttention(256), MaxPool
-- **Stage 4**: SnakeConv(512), CoordinateAttention(512), MaxPool
-
-**Classification Head (NeuroKAN):**
-- GlobalAveragePooling
-- **Layer 1**: KANDense(256, grid=5, spline=3) + Dropout(0.3)
-- **Layer 2**: KANDense(128, grid=5, spline=3) + Dropout(0.3)
-- **Output**: Dense(4, softmax)
-
-**Mechanism:**
-- **Snake Conv**: Learns deformable offsets $\Delta p$ to trace irregular boundaries.
-- **KAN**: Learns activation functions $\phi(x)$ (B-splines) on edges for higher expressivity.
-
-### Model Statistics
-- **Total Parameters**: ~3.3 Million
-- **Model Size**: ~13 MB (FP32), ~4 MB (INT8)
-- **Inference Time (T4 GPU)**: ~15ms per image
-
-## Training Configuration
-
-### Hyperparameters (Default)
-
-```python
-# Image Parameters
-IMG_HEIGHT = 224
-IMG_WIDTH = 224
-IMG_CHANNELS = 3
-
-# Training Parameters
-BATCH_SIZE = 32
-EPOCHS = 100
-LEARNING_RATE = 0.001
-DROPOUT_RATE = 0.3
-
-# Optimizer
-# Adan (SOTA) or AdamW (Baseline)
-optimizer = Adan(
-    learning_rate=0.001,
-    beta1=0.98,
-    beta2=0.92,
-    beta3=0.99,
-    weight_decay=0.02,
-    global_clipnorm=1.0
-)
-
-# Loss Function (Compound)
-loss = FocalLoss() + LogCoshDiceLoss() + 0.5 * BoundaryLoss()
-```
-
-### Data Augmentation (Physics-Informed)
-
-- **Elastic Deformation**: Simulates tissue shifting ($\alpha \in [30, 40], \sigma=5$).
-- **Rician Noise**: Simulates MRI sensor noise ($\sigma \in [0.01, 0.05]$).
-- **Bias Field**: Simulates coil intensity inhomogeneity.
-- **Ghosting**: Simulates motion artifacts.
-
-## Performance Metrics
-
-### Classification Metrics
-
-- **Accuracy**: Overall correctness.
-- **Precision/Recall**: Weighted average.
-- **F1-Score**: Harmonic mean.
-- **Specificity**: TN / (TN + FP) (Macro-averaged).
-- **MCC**: Matthews Correlation Coefficient (Robust to imbalance).
-
-### Expected Performance (NeuroKAN)
-
-| Metric | Target Range |
-|--------|----------------|
-| Accuracy | > 98.0% |
-| F1-Score | > 97.5% |
-| Specificity | > 98.5% |
-| MCC | > 0.95 |
-
-## Deployment Specifications
-
-### API Serving (FastAPI)
-- **Endpoint**: `POST /predict`
-- **Input**: `multipart/form-data` (Image file)
-- **Output**: JSON Report (Class, Confidence, Uncertainty, Recommendation)
-- **Container**: Docker (tensorflow/tensorflow:2.15.0-gpu)
-
-### Edge Deployment (ONNX/TFLite)
-- **Format**: ONNX Opset 13 or TFLite INT8
-- **Quantization**: Post-Training Quantization (PTQ) with representative dataset calibration.
-- **Target**: Mobile/IoT devices.
+**Version**: 2.1 (FastKAN Update)
+**Date**: January 2026
 
 ---
 
-**Last Updated**: January 2026  
-**Document Version**: 3.2 (Production SOTA)
+## 1. System Requirements
+
+### Hardware
+*   **Minimum**: NVIDIA GPU (6GB VRAM) - e.g., RTX 2060 / Tesla T4.
+*   **Recommended**: NVIDIA GPU (12GB+ VRAM) - e.g., RTX 3080 / A100.
+*   **CPU**: 4+ Cores (for parallel preprocessing).
+*   **RAM**: 16GB+.
+
+### Software Stack
+*   **OS**: Linux (Ubuntu 22.04) or Windows 11 (WSL2).
+*   **Python**: 3.9 - 3.10.
+*   **Framework**: TensorFlow 2.13+ / Keras.
+*   **Container**: Docker (cuda:11.8-cudnn8-runtime).
+
+---
+
+## 2. Model Architecture Specifications
+
+### 2.1 Backbone (`SnakeConvBlock`)
+*   **Kernel**: Dynamic Snake Convolution (Axis-aligned deformation).
+*   **Attention**: Coordinate Attention (CA) or SE-Vector (Configurable).
+*   **Depth**: 4 Stages ([64, 128, 256, 512] filters).
+*   **Downsampling**: MaxPool ($2\times2$).
+
+### 2.2 Classification Head (`KANDense`)
+*   **Type**: FastKAN (Radial Basis Function Approximation).
+*   **Spline Order**: 3 (Cubic).
+*   **Grid Size**: 5 (Default) - 10 (High Precision).
+*   **Grid Range**: $[-1, 1]$.
+*   **Activation**: SiLU (Swish) for base weights.
+*   **Parameter Count**: $\approx 1.5 \times$ standard Dense layer (due to spline coefficients).
+
+---
+
+## 3. Training Protocol
+
+### 3.1 Optimizer (`Adan`)
+*   **Learning Rate**: $1e-3$ to $5e-4$ (with Cosine Decay).
+*   **Betas**: $(0.98, 0.92, 0.99)$ - Tuned for stability.
+*   **Weight Decay**: $0.02$.
+
+### 3.2 Loss Function
+*   **Composite**: $L = L_{Focal} + 0.5 \cdot L_{LogCoshDice} + 0.1 \cdot L_{Boundary}$.
+*   **Focal Gamma**: $2.0$.
+*   **Boundary Alpha**: $0.1$ (Scheduled ramp-up).
+
+---
+
+## 4. Performance Targets
+
+*   **Training Time**: < 1 hour on RTX 3080 (100 epochs).
+*   **Inference Latency**: < 50ms per slice (Batch 1).
+*   **Throughput**: > 100 slices/sec (Batch 32).
+*   **Metric Thresholds**:
+    *   Accuracy: $> 98\%$
+    *   Precision (Tumor): $> 99\%$
+    *   Recall (Tumor): $> 97\%$
+
+---
+
+## 5. Security & Integrity
+
+*   **Deduplication**: pHash Hamming Distance $\le 5$ (Strict).
+*   **Model Signing**: SHA-256 Checksum on `.h5` export.
+*   **Adversarial Defense**: Input sanitization (range check, NaN check) in `src/serve.py`.

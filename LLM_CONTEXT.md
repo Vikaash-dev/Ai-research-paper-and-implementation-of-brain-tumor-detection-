@@ -1,102 +1,74 @@
-# LLM Context File: Phoenix Protocol - Complete Project Understanding
+# LLM Context: The Phoenix Protocol (v2.0)
 
-**Version**: 3.3 (Final Production Release)
-**Date**: January 06, 2026
-**Purpose**: Definitive source of truth for the Phoenix Protocol AI system.
-
----
-
-## 🎯 Project Overview - The 60-Second Summary
-
-**What**: Phoenix Protocol (NeuroKAN) - A next-generation brain tumor detection system.
-**How**: Hybrid architecture combining **Dynamic Snake Convolutions** (Backbone) with **Kolmogorov-Arnold Networks** (Head).
-**Why**: To solve the "Geometric Failure" (irregular shapes) and "Expressivity Failure" (fixed activations) of standard CNNs.
-**Status**: **Production-Ready (SOTA 2025)**.
-**Key Innovation**: First application of KANs + Snake Conv in a unified medical imaging pipeline.
+**Role**: You are a Senior Research Engineer and Systems Architect analyzing the "Phoenix Protocol" codebase.
+**Objective**: Understand the *exact* implementation details, architectural decisions, and data flows to assist in future development, debugging, or optimization.
 
 ---
 
-## 🏗️ Architecture: The NeuroKAN Paradigm
+## 1. System Identity: "NeuroKAN"
 
-### 1. Backbone: Dynamic Snake Convolutions
-- **File**: `models/dynamic_snake_conv.py`
-- **Function**: Deforms kernels to follow tumor boundaries (spiculated margins).
-- **Tech**: Learnable offsets + bilinear sampling + L2 Regularization.
+The system is a **Hybrid Neuro-Oncology Classifier**.
+*   **Marketing Name**: NeuroKAN
+*   **True Architecture**: `DynamicSnakeConv` Backbone + `FastKAN` (RBF) Classification Head.
+*   **Task**: Binary/Multi-class Classification of Brain Tumors from MRI (e.g., Glioma, Meningioma, Pituitary).
 
-### 2. Attention: Dual-Mode
-- **File**: `models/coordinate_attention.py` (Spatial) & `models/sevector_attention.py` (Channel).
-- **Function**: Configurable focus on "where" (Coordinate) or "what" (SEVector).
+## 2. Codebase Topology
 
-### 3. Head: Kolmogorov-Arnold Networks (KAN)
-- **File**: `models/kan_layer.py`
-- **Function**: Replaces Dense layers with learnable spline activations (FastKAN/RBF).
-- **Benefit**: Higher accuracy, fewer parameters, greater interpretability.
+### 2.1 Core Model (`models/neurokan_model.py`)
+*   **Input**: `(224, 224, 3)` (Configurable in `config.py`)
+*   **Backbone**: 4-Stage Hierarchical Feature Extractor.
+    *   **Stem**: Standard Conv2D (32 filters).
+    *   **Stages 1-4**: `SnakeConvBlock` $\to$ `Attention` (Coordinate or SEVector) $\to$ `MaxPooling`.
+    *   **Filters**: [64, 128, 256, 512].
+*   **Neck**: `GlobalAveragePooling2D`. Flattens 3D feature maps to 1D vectors. **CRITICAL**: This destroys spatial topology before the KAN head.
+*   **Head**: `KANDense` Layers (FastKAN implementation).
+    *   Structure: `KAN(256)` $\to$ `Dropout` $\to$ `KAN(128)` $\to$ `Dropout` $\to$ `Softmax`.
 
----
+### 2.2 The KAN Layer (`models/kan_layer.py`)
+*   **Class**: `KANDense`
+*   **Type**: **FastKAN** (Radial Basis Function approximation).
+*   **Math**:
+    $$ y = \text{SiLU}(x W_{base}) + \sum_{i} w_i \cdot \text{RBF}_i(x) $$
+    $$ \text{RBF}(x) = \exp(-5.0 \cdot (x - \mu)^2) $$
+*   **Key Variables**:
+    *   `base_weight`: Standard MLP weights.
+    *   `spline_weight`: Weights for the RBF basis functions.
+    *   `grid`: Fixed centers for RBFs (linear space [-1, 1]).
+*   **Constraint**: Inputs must be normalized to $[-1, 1]$ (or $[0, 1]$ mapped) for the RBFs to activate correctly.
 
-## 🛠️ Infrastructure & Tools
+### 2.3 The Snake Convolution (`models/dynamic_snake_conv.py`)
+*   **Class**: `DynamicSnakeConv2D`
+*   **Mechanism**: Deformable convolution that constrains offsets to x-axis or y-axis to simulate "snaking" tubular structures.
+*   **Purpose**: Capture irregular tumor boundaries (spiculations) that standard $3\times3$ kernels miss.
 
-### Training & Optimization
-- **File**: `src/train_phoenix.py` (Main Loop), `src/hyperparameter_tuning.py` (Optuna HPO).
-- **Features**: Mixed Precision (AMP), Adan/AdamW Optimizer, Robust Seeding, Gradient Clipping.
-- **Validation**: `src/kfold_training.py` (5-Fold Stratified).
+### 2.4 Optimization (`src/phoenix_optimizer.py`)
+*   **Optimizer**: **Adan** (Adaptive Nesterov Momentum).
+    *   State: 1st moment ($m$), 2nd moment ($v$), 3rd moment ($n$).
+    *   Stability: Superior for non-convex medical loss landscapes compared to Adam.
+*   **Loss Function**: `CompoundLoss`.
+    *   $L = \lambda_1 L_{Focal} + \lambda_2 L_{LogCoshDice} + \lambda_3 L_{Boundary}$
+    *   Note: `BoundaryLoss` is typically for segmentation. Its use in classification (via auxiliary output or feature regularization) is implied but needs verification in `src/train_phoenix.py`.
 
-### Security & Quality
-- **File**: `src/security_utils.py`.
-- **Features**: SHA-256 Model Integrity Verification, Rowhammer Anomaly Detection.
-- **File**: `src/data_validation.py`.
-- **Features**: Corrupt image detection, Format validation, Class balance reporting.
+## 3. Data Flow & Constraints
 
-### Deployment & Production
-- **Serving**: `src/serve.py` (FastAPI) for real-time inference.
-- **Docker**: `Dockerfile` provided for reproducible deployment.
-- **CI/CD**: `.github/workflows/ci.yml` for automated testing.
-- **Export**: `src/export_onnx.py` (ONNX) and `src/int8_quantization.py` (TFLite INT8).
+1.  **Preprocessing** (`src/clinical_preprocessing.py`):
+    *   Images are **NOT** just resized.
+    *   **Skull Stripping**: OpenCV morphological ops.
+    *   **Bias Correction**: Low-pass filtering (simulated N4).
+    *   **Normalization**: Z-score (standardization) per image.
 
----
+2.  **Training** (`src/train_phoenix.py`):
+    *   **Deduplication**: `src/data_deduplication.py` uses pHash to remove test-set leaks (Threshold $\le 5$).
+    *   **Augmentation**: Physics-informed (Elastic deformation, Rician noise) to simulate MRI artifacts.
 
-## 📊 Feature Status Matrix (v3.3)
+## 4. Key Implementation Limitations (The "Real" Context)
 
-| Feature | Status | Implementation File |
-| :--- | :--- | :--- |
-| **NeuroKAN Architecture** | ✅ | `models/neurokan_model.py` |
-| **KAN Layer (FastKAN)** | ✅ | `models/kan_layer.py` |
-| **Boundary Loss** | ✅ | `src/phoenix_optimizer.py` |
-| **Hyperparameter Tuning (HPO)**| ✅ | `src/hyperparameter_tuning.py` |
-| **Dynamic Snake Conv** | ✅ | `models/dynamic_snake_conv.py` |
-| **Coordinate/SE Attention**| ✅ | `models/coordinate_attention.py` |
-| **Log-Cosh Dice Loss** | ✅ | `src/phoenix_optimizer.py` |
-| **Mixed Precision (AMP)** | ✅ | `src/train_phoenix.py` |
-| **5-Fold CV** | ✅ | `src/kfold_training.py` |
-| **ONNX Export** | ✅ | `src/export_onnx.py` |
-| **INT8 Quantization** | ✅ | `src/int8_quantization.py` |
-| **API Server** | ✅ | `src/serve.py` |
-| **Security Utils** | ✅ | `src/security_utils.py` |
-| **Data Validation** | ✅ | `src/data_validation.py` |
+1.  **Input Size Sensitivity**: Snake Convolutions learn offsets based on feature map size. Changing input resolution (e.g., $224 \to 512$) might require retraining offset layers.
+2.  **Global Pooling Bottleneck**: The transition from Snake Backbone (Spatial) to KAN Head (Spectral) goes through a standard Global Average Pool. This discards the "functional" spatial information that a true *FunKAN* would preserve.
+3.  **RBF vs B-Spline**: The `KANDense` layer approximates B-splines with Gaussians (RBF). This is faster and more stable on GPUs but mathematically distinct from the original Kolmogorov-Arnold theorem.
 
----
+## 5. Usage for LLM Agents
 
-## 🚀 Quick Start (Reinvented)
-
-```bash
-# Validate Data
-python src/data_validation.py --data-dir ./data
-
-# Tune Hyperparameters
-python src/hyperparameter_tuning.py --trials 20
-
-# Train with optimized settings
-python src/train_phoenix.py \
-    --model-type neurokan \
-    --mixed-precision \
-    --optimizer adan \
-    --epochs 100
-
-# Run API Server
-python src/serve.py
-```
-
----
-
-**Status**: ✅ Reinvented | Production-Ready | Future-Proof
-**Grade**: S+ (SOTA 2025)
+*   **When debugging accuracy**: Check `src/clinical_preprocessing.py`. Medical images are sensitive to intensity scaling.
+*   **When debugging OOM**: Reduce `grid_size` in `KANDense` or `batch_size`. Adan uses 3x memory for optimizer states compared to SGD.
+*   **When extending**: If adding Segmentation, attach a decoder *before* the `GlobalAveragePooling` layer in `NeuroKANModel`.
