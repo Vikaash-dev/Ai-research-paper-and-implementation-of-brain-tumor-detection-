@@ -38,7 +38,8 @@ To truly understand this system, read the documentation in the following order:
 2.  **[RESEARCH_PAPER_2_0.md](RESEARCH_PAPER_2_0.md)**: The theoretical foundation of NeuroKAN.
 3.  **[LLM_CONTEXT.md](LLM_CONTEXT.md)**: **For AI Agents** - The deep technical manual of the codebase.
 4.  **[NEGATIVE_ANALYSIS.md](NEGATIVE_ANALYSIS.md)**: **CRITICAL** - A brutally honest critique of the system's limitations compared to theoretical SOTA (FunKAN).
-5.  **[PHOENIX_PROTOCOL.md](PHOENIX_PROTOCOL.md)**: The original protocol definition and augmentations.
+5.  **[CROSS_ANALYSIS_REPORT.md](CROSS_ANALYSIS_REPORT.md)**: **CRITICAL** - Deep comparison with external SOTA research and repositories.
+6.  **[PHOENIX_PROTOCOL.md](PHOENIX_PROTOCOL.md)**: The original protocol definition and augmentations.
 
 ## 🛠️ Installation & Usage
 

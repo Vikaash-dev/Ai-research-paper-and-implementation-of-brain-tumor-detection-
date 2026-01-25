@@ -21,26 +21,35 @@ The Phoenix Protocol is a production-grade system for detecting brain tumors fro
 
 ---
 
-## 1. Usage Guide
+## 1. Documentation Map
 
-### 1.1 Installation
+*   **[RESEARCH_PAPER_2_0.md](RESEARCH_PAPER_2_0.md)**: The theoretical foundation.
+*   **[NEGATIVE_ANALYSIS.md](NEGATIVE_ANALYSIS.md)**: **CRITICAL READ**. A deep analysis of the system's limitations compared to cutting-edge 2025 research (MedKAN/FunKAN).
+*   **[CROSS_ANALYSIS_REPORT.md](CROSS_ANALYSIS_REPORT.md)**: Comparison against nnU-Net, MONAI, and other benchmarks.
+*   **[LLM_CONTEXT.md](LLM_CONTEXT.md)**: Technical context for AI agents.
+
+---
+
+## 2. Usage Guide
+
+### 2.1 Installation
 ```bash
 pip install -r requirements.txt
 ```
 
-### 1.2 Data Preparation
+### 2.2 Data Preparation
 Clean the dataset to prevent leakage:
 ```bash
 python src/data_deduplication.py --data-dir ./data --remove-duplicates
 ```
 
-### 1.3 Hyperparameter Optimization
+### 2.3 Hyperparameter Optimization
 Find the best configuration for your specific dataset:
 ```bash
 python src/hyperparameter_tuning.py --trials 20
 ```
 
-### 1.4 Training (SOTA Mode)
+### 2.4 Training (SOTA Mode)
 Train the NeuroKAN model with Mixed Precision:
 ```bash
 python src/train_phoenix.py \
@@ -51,7 +60,7 @@ python src/train_phoenix.py \
     --data-dir ./data
 ```
 
-### 1.5 Production Deployment
+### 2.5 Production Deployment
 **Option A: API Server (Docker)**
 ```bash
 docker build -t phoenix:latest .
@@ -67,7 +76,7 @@ python src/int8_quantization.py \
 
 ---
 
-## 2. Reproducing Paper Results
+## 3. Reproducing Paper Results
 
 To achieve the results cited in `RESEARCH_PAPER_2_0.md`:
 
@@ -83,15 +92,15 @@ To achieve the results cited in `RESEARCH_PAPER_2_0.md`:
 
 ---
 
-## 3. Architecture Details
+## 4. Architecture Details
 
-### 3.1 NeuroKAN
+### 4.1 NeuroKAN
 Combines:
 - **SnakeConvBlock**: Dynamic Snake Convolutions to trace tumor edges.
 - **KANDense**: FastKAN layers (RBF-based) for the classification head.
 - **Attention**: Coordinate Attention (default) for spatial awareness.
 
-### 3.2 Compound Loss
+### 4.2 Compound Loss
 $$ L = L_{Focal} + L_{Dice} + 0.5 \cdot L_{Boundary} $$
 Optimizes for:
 - Class Imbalance (Focal)
@@ -100,19 +109,19 @@ Optimizes for:
 
 ---
 
-## 4. Ethical Considerations & Error Analysis
+## 5. Ethical Considerations & Error Analysis
 
-### 4.1 Ethics
+### 5.1 Ethics
 - **Bias**: Ensure training data covers diverse demographics.
 - **Usage**: This is a decision support tool, NOT a replacement for a radiologist.
 
-### 4.2 Error Analysis
+### 5.2 Error Analysis
 - **False Negatives**: Primarily occur in low-contrast, motion-blurred scans.
 - **Mitigation**: The system uses Uncertainty Quantification (Entropy) to flag these low-confidence predictions for manual review.
 
 ---
 
-## 5. File Structure
+## 6. File Structure
 
 ```
 project/

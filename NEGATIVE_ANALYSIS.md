@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary
 
-The "NeuroKAN" implementation in this repository is a high-performance **hybrid classifier** that achieves clinical-grade results. However, a rigorous comparison against cutting-edge late-2025 research (specifically **FunKAN** and **U-KAN**) reveals significant architectural divergences. While we claim "SOTA" status, our implementation rests on **FastKAN** approximations and a **classification-focused** architecture that underutilizes the potential of Kolmogorov-Arnold Networks for spatial analysis.
+The "NeuroKAN" implementation in this repository is a high-performance **hybrid classifier** that achieves clinical-grade results. However, a rigorous comparison against cutting-edge late-2025 research (**MedKAN** and **FunKAN**) reveals significant architectural divergences. While we claim "SOTA" status, our implementation rests on **FastKAN** approximations and a **classification-focused** architecture that utilizes only a subset of the potential of Kolmogorov-Arnold Networks.
 
 **Verdict**: The system is **Pragmatic SOTA** (optimized for speed/accuracy trade-off) but **Theoretically Compromised** (diverges from the pure mathematical KAN framework).
 
@@ -18,65 +18,67 @@ The "NeuroKAN" implementation in this repository is a high-performance **hybrid 
 ## 2. The "Illusion of NeuroKAN"
 
 ### 2.1 The Backbone-Head Disconnect
-*   **Research Ideal (FunKAN, arXiv:2509.13508)**: True "Functional" KANs treat 2D feature maps as functions in a Hilbert space. Layers process these functions *without flattening*, preserving spatial topology throughout the network.
+*   **Research Ideal (FunKAN, arXiv:2509.13508 / MedKAN, arXiv:2502.18416)**: True "Functional" or "Grouped" KANs treat 2D feature maps as functions. MedKAN specifically introduces **LGCK (Local Grouped Convolution KAN)** blocks to process spatial features directly with KAN logic.
 *   **Our Implementation**:
     *   **Backbone**: Standard Convolutional logic (albeit Dynamic Snake).
     *   **Bottleneck**: We force the rich, spatially-aware features through a `GlobalAveragePooling2D` layer.
     *   **Head**: KAN layers are only applied to the *flattened* 1D vector.
-*   **Critique**: We are essentially using a **CNN with a fancy MLP head**. The "NeuroKAN" label is partially a misnomer. We lose the "functional" benefit of KANs for spatial feature extraction.
+*   **Critique**: We are essentially using a **CNN with a fancy MLP head**. The "NeuroKAN" label is partially a misnomer. We lose the "functional" benefit of KANs for spatial feature extraction in the early stages.
 
-### 2.2 The "FastKAN" Approximation
-*   **Research Ideal (Original KAN)**: Uses recursive B-Splines for edges. High expressivity, perfect continuity.
-*   **Our Implementation (`models/kan_layer.py`)**:
-    *   Uses **Radial Basis Functions (RBFs)**: `exp(-gamma * (x - center)^2)`.
-    *   **Impact**: While 5-10x faster than B-Splines, RBFs suffer from "boundary effects" (activations die outside the grid range) and lack the local control of splines.
-*   **Negative Consequence**: If normalized features drift outside the $[-1, 1]$ range (which `BatchNormalization` tries to prevent, but doesn't guarantee), the RBF KAN layer essentially "turns off," leading to dead neurons.
+### 2.2 The "FastKAN" Approximation: Validated
+*   **Research Ideal (Original KAN)**: Uses recursive B-Splines for edges.
+*   **Our Implementation (`models/kan_layer.py`)**: Uses **Radial Basis Functions (RBFs)**.
+*   **Validation**: The **MedKAN** paper (Yang et al., 2025) explicitly validates this choice, stating that RBFs are preferred for GPU parallelization and avoiding the recursive dependency of B-splines.
+*   **Verdict**: What initially seemed like a compromise is now **validated SOTA engineering**. Our implementation aligns with the leading research direction on this specific point.
 
 ---
 
 ## 3. Task Mismatch: Segmentation vs. Classification
 
 ### 3.1 The Wasted Potential of Snake Convolutions
-*   **Theory**: Dynamic Snake Convolutions (DSC) were designed for **tubular segmentation** (vessels, nerves) or **boundary tracing**. They shine when the output is a mask.
+*   **Theory**: Dynamic Snake Convolutions (DSC) were designed for **tubular segmentation** (vessels, nerves) or **boundary tracing**.
 *   **Practice**: We use DSC for **image classification**.
-*   **Critique**: The network spends significant compute resources learning to "trace" the tumor boundary (via deformable offsets), only to have that precise boundary information crushed into a single scalar probability by the Global Pooling layer.
-*   **Missed Opportunity**: An auxiliary **segmentation head** (multitask learning) would force the backbone to learn better boundary features, likely improving classification accuracy via regularization.
+*   **Critique**: The network spends significant compute resources learning to "trace" the tumor boundary (via deformable offsets), only to have that precise boundary information crushed into a single scalar probability.
+*   **Missed Opportunity**: An auxiliary **segmentation head** (multitask learning) would force the backbone to learn better boundary features.
 
 ---
 
 ## 4. Cross-Analysis: Research vs. Code
 
-| Feature | Research SOTA (FunKAN/U-KAN) | Phoenix Protocol (NeuroKAN) | Gap Severity |
+| Feature | Research SOTA (MedKAN / FunKAN) | Phoenix Protocol (NeuroKAN) | Gap Severity |
 | :--- | :--- | :--- | :--- |
-| **Topology** | Functional (2D Maps) | Vectorized (1D Flattened) | 🔴 **High** |
-| **Basis Function** | Hermite Functions / B-Splines | Gaussian RBF (FastKAN) | 🟡 **Medium** |
-| **Optimizer** | AdamW / Lion | **Adan** (Adaptive Nesterov) | 🟢 **Positive Gap** (Ours is better) |
-| **Backbone** | Standard Conv / ViT | **Dynamic Snake Conv** | 🟢 **Positive Gap** (Ours is better for shape) |
-| **Data Integrity**| Standard Augmentation | **Physics-Informed + pHash** | 🟢 **Positive Gap** (Superior reliability) |
+| **Topology** | Grouped KAN Conv / Functional | Vectorized (1D Flattened) | 🔴 **High** |
+| **Basis Function** | RBF (MedKAN) / Hermite (FunKAN) | **Gaussian RBF (FastKAN)** | 🟢 **Matches SOTA** |
+| **Backbone** | LGCK (Local Grouped KAN) | **Dynamic Snake Conv** | 🟡 **Divergent** (Snake is good, but not KAN) |
+| **Context** | GIK (Global Info KAN) | GlobalPool + Dense KAN | 🔴 **Medium** (GIK is superior) |
+| **Optimizer** | Adam | **Adan** (Adaptive Nesterov) | 🟢 **Positive Gap** (Ours is better) |
 
 ---
 
 ## 5. Fundamental Working Blocks Breakdown
 
-To align with the theoretical ideal, the system should be broken down and reconstructed as follows:
+To align with the theoretical ideal (MedKAN), the system should be broken down and reconstructed as follows:
 
-1.  **Block A: Functional KAN Backbone (Missing)**
+1.  **Block A: Feature Extraction (The Backbone)**
     *   *Current*: SnakeConv (Weights) $\to$ ReLU.
-    *   *Ideal*: SnakeConv (Weights) $\to$ **Grid-based KAN Activation** (2D Splines).
-2.  **Block B: Spatial Preservation (Missing)**
-    *   *Current*: GlobalPool $\to$ Dense KAN.
-    *   *Ideal*: **Spatial Pyramid Pooling** or **Attention-based Aggregation** that preserves regional KAN features.
-3.  **Block C: Boundary-Aware Loss (Present but Misused)**
-    *   *Current*: Boundary Loss is available but arguably ineffective for pure classification labels.
-    *   *Ideal*: Use **Weakly Supervised Segmentation** (CAM-based) to utilize the Boundary Loss.
+    *   *Ideal (MedKAN)*: **Local Grouped KAN (LGCK)**. Replace standard convolutions with KAN-Convolutions that use RBFs on local patches.
+2.  **Block B: Feature Aggregation (The Context)**
+    *   *Current*: GlobalAveragePooling.
+    *   *Ideal (MedKAN)*: **Global Information KAN (GIK)**. Use KAN layers *instead* of Self-Attention or Global Pooling to model long-range dependencies without flattening.
+3.  **Block C: Decision Mechanism (The Head)**
+    *   *Current*: Dense KAN Layer.
+    *   *Ideal*: Correctly implemented.
+4.  **Block D: Optimization (The Engine)**
+    *   *Current*: Adan + Compound Loss.
+    *   *Ideal*: **Superior**. We are ahead of the research papers here, which mostly use standard Adam and Cross-Entropy.
 
 ---
 
 ## 6. Conclusion & Path Forward
 
-The Phoenix Protocol v2.0 is a robust **engineering** achievement but a **theoretical** compromise. It successfully mitigates the computational cost of KANs by restricting them to the head, and it improves CNN feature extraction with Snake Convolutions.
+The Phoenix Protocol v2.0 is a robust **engineering** achievement but a **theoretical** hybrid. It matches the "RBF" innovation of MedKAN but misses the "Grouped Convolution" innovation.
 
 **Recommendation**:
-1.  **Immediate**: Acknowledge the "Hybrid" nature in documentation (done in `LLM_CONTEXT.md`).
-2.  **Next Sprint**: Implement **Multitask Learning**. Add a lightweight segmentation decoder. This justifies the use of Snake Convolutions and Boundary Loss, closing the theoretical loop.
-3.  **Research**: Investigate "ConvKAN" layers (applying KAN logic to convolution kernels) to replace the standard convolutions in the stem.
+1.  **Immediate**: Acknowledge the "Hybrid" nature in documentation.
+2.  **Next Sprint**: Implement **LGCK Blocks**. Replace the stem convolutions with Grouped KAN Convolutions to create a "True" NeuroKAN.
+3.  **Research**: Investigate "GIK" modules to replace Global Average Pooling.

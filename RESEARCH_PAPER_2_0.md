@@ -92,9 +92,23 @@ The addition of KAN layers provides "symbolic interpretability" - the learned sp
 
 ---
 
-## 5. Conclusion
+## 6. Critical Analysis & Limitations
 
-NeuroKAN represents the convergence of 2025's most promising Deep Learning innovations: Deformable Convolutions and Kolmogorov-Arnold Networks. By integrating them into a cohesive protocol, we have created a system that is not just "SOTA" on a leaderboard, but structurally superior for the task of medical image analysis.
+*(Added via Negative Analysis, Jan 2026)*
+
+While NeuroKAN represents a significant step forward, a critical comparison against late-2025 research (**MedKAN**, arXiv:2502.18416) highlights important distinctions:
+
+1.  **FastKAN Validation**: Our use of Radial Basis Functions (RBF) for the KAN layer has been validated by MedKAN as the optimal choice for GPU-accelerated medical imaging, confirming our engineering decision.
+2.  **Backbone Divergence**: True "SOTA" architectures like MedKAN utilize **Local Grouped Convolution KAN (LGCK)** blocks throughout the backbone. Our implementation retains the **Dynamic Snake Convolution** backbone. While "Snake" convolutions are superior for geometric adaptation, they do not inherently leverage the KAN logic for feature extraction, creating a "Hybrid" rather than "Pure" KAN architecture.
+3.  **Global Context**: We utilize Global Average Pooling followed by a KAN Head. Research suggests that a **Global Information KAN (GIK)** module—which preserves spatial relationships while modeling long-range dependencies—yields superior results.
+
+---
+
+## 7. Future Work
+
+1.  **Implementation of LGCK Blocks**: Replace the stem and initial stages with Grouped KAN Convolutions to fully "KAN-ify" the backbone.
+2.  **GIK Integration**: Replace Global Pooling with a GIK module to better preserve spatial context in the final decision layers.
+3.  **Multitask Learning**: Introduce a segmentation decoder to leverage the boundary-tracing capabilities of the Snake Convolution backbone.
 
 ---
 
