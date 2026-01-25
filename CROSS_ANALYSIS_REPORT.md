@@ -33,6 +33,7 @@ This report breaks down the Phoenix Protocol implementation into 10 manageable c
 #### Comparison: nnU-Net & MONAI
 
 **nnU-Net Strengths**:
+- ✅ **Offline Preprocessing**: Unlike our on-the-fly approach, nnU-Net preprocesses all data (cropping, resampling, normalization) *before* training starts. This allows expensive operations like N4 bias correction to be used without slowing down the training loop.
 - ✅ Automatic intensity normalization per-scan (CT/MRI adaptive)
 - ✅ Automatic spacing resampling (isotropic voxels)
 - ✅ Automatic patch size selection based on GPU memory
@@ -40,16 +41,16 @@ This report breaks down the Phoenix Protocol implementation into 10 manageable c
 
 **MONAI Strengths**:
 - ✅ Extensive medical-specific transforms (30+ medical augmentations)
-- ✅ Caching for fast training (persistent dataset preprocessing)
+- ✅ **Persistent Caching**: Uses `PersistentDataset` or `CacheDataset` to store transformed images, bridging the gap between offline and on-the-fly.
 - ✅ Smart caching with multi-threading
 - ✅ Spatial transforms with proper metadata handling
 
 **Our Gaps**:
+- ❌ **On-the-fly Bottleneck**: Our `one_click_train_test.py` generator attempts to be simple but forces a choice: skip expensive preprocessing (skull strip, N4) or suffer massive training slowdowns.
 - ❌ No automatic spacing/resolution handling
 - ❌ Limited caching mechanism in simplified loader
 - ❌ No GPU-memory-aware batch sizing
 - ❌ Augmentation pipeline not optimized for speed (using `tf.py_function`)
-- ⚠️ `ClinicalPreprocessing` (skull strip, N4 bias) is implemented but not used in the training loop due to performance costs.
 
 **Positive Aspects**:
 - ✅ pHash deduplication (unique, addresses critical data leakage)
@@ -57,10 +58,11 @@ This report breaks down the Phoenix Protocol implementation into 10 manageable c
 - ✅ Clinical preprocessing pipeline is comprehensive (offline capable)
 
 #### Improvement Recommendations
-1. Add automatic resolution standardization
-2. Implement caching layer for preprocessed data (offline preprocessing)
+1. **Adopt Offline/Cached Approach**: Move skull stripping and N4 bias correction to a separate `prepare_data.py` script (similar to nnU-Net) rather than trying to fit them into the training loop.
+2. Add automatic resolution standardization
 3. Add GPU memory profiling for adaptive batch sizing
 4. Optimize augmentation pipeline with native TensorFlow ops
+5. Explore **Zero-Shot Bias Correction** (arXiv:2501.12244) as a modern, efficient alternative to N4.
 
 ---
 

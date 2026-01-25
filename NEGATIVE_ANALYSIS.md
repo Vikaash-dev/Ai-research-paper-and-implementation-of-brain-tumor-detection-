@@ -40,18 +40,13 @@ This document provides a critical negative analysis of the current Phoenix Proto
 - ❌ **Gap**: The `one_click_train_test.py` script does NOT apply `ClinicalPreprocessing` during training.
 - ❌ **Reason**: On-the-fly skull stripping (using OpenCV/morphology) and N4 bias correction (even simplified) are computationally expensive and throttle the GPU data pipeline.
 
-**Impact**:
-- Training occurs on raw images (albeit augmented), skipping critical normalization steps found in clinical workflows.
-- Potential domain shift between training (raw) and inference (if clinical preprocessing is applied).
+**Scientific Impact Analysis**:
+Research (e.g., *IIETA 2024*, *IJML 2024*) indicates that skull stripping is a "crucial prerequisite," with deep learning approaches achieving Dice coefficients of ~0.99. Standard classifiers trained on non-stripped data often learn background noise (skull features, headrest artifacts), leading to "Clever Hans" effects where the model predicts based on artifacts rather than pathology.
+Furthermore, bias field correction (N4) is essential for normalizing intensity non-uniformities caused by MRI magnetic field inhomogeneities (see *PubMed Central 2024*). Omitting this leads to poor generalizability across different scanners.
 
-**Comparison with Clinical Pipelines**:
-Most medical imaging pipelines include:
-1. Skull stripping (FSL BET, ANTs)
-2. N4 bias field correction
-3. Registration to atlas
-4. Normalization
+**Conclusion**: The "simple" data generator effectively degrades the pipeline from "Clinical-Grade" to "Research Prototype". It allows the code to run, but the resulting model is likely scientifically invalid for real-world deployment.
 
-**Mitigation**: Offline preprocessing is preferred over on-the-fly for these heavy operations.
+**Mitigation**: Switch to an **offline preprocessing** workflow (like nnU-Net) where these expensive steps are run once and saved to disk, rather than attempting them on-the-fly.
 
 ### 1.3 Post-Processing Pipeline - MISSING ❌
 
@@ -94,8 +89,8 @@ Most medical imaging pipelines include:
 - Uses manual state variable management (`self.m`, `self.v` lists) instead of internal Keras variable tracking in some methods.
 
 **Gap**:
-- While functional, this custom implementation might miss out on future Keras optimizations or serialization features if not strictly aligned with the latest API patterns.
-- Weight decay application in `update_step` vs global handling needs careful verification to avoid double application.
+- While functional and mathematically correct (matching *Xie et al., 2022*), this custom implementation diverges from the standard Keras 3 `Optimizer.build` pattern which typically uses `self.add_variable` and internal tracking.
+- **Risk**: Future Keras versions might change how `super().build()` interacts with variable tracking, potentially breaking this custom state management. The manual list approach is brittle compared to the framework's native mechanisms.
 
 ---
 
