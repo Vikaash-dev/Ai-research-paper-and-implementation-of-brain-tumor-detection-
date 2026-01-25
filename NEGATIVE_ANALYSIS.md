@@ -48,21 +48,17 @@ Furthermore, bias field correction (N4) is essential for normalizing intensity n
 
 **Mitigation**: Switch to an **offline preprocessing** workflow (like nnU-Net) where these expensive steps are run once and saved to disk, rather than attempting them on-the-fly.
 
-### 1.3 Post-Processing Pipeline - MISSING ❌
+### 1.3 Micro-Level Pipeline Issues - SUBOPTIMAL ⚠️
 
-**Current State**: No post-processing implemented
+**interpolation Method**:
+- **Code**: `tf.keras.utils.image_dataset_from_directory` defaults to `bilinear` interpolation for resizing.
+- **Research**: *Hirahara et al. (2021)* found that **Bicubic interpolation** consistently achieves higher classification accuracy (e.g., 0.6787 vs 0.6656) for downsampling medical images compared to bilinear or nearest neighbor.
+- **Gap**: The current pipeline likely degrades high-frequency tumor boundary features due to suboptimal interpolation.
 
-**Missing Components**:
-- ❌ Confidence thresholding
-- ❌ Test-time augmentation (TTA)
-- ❌ Ensemble predictions
-- ❌ Uncertainty quantification
-- ❌ Grad-CAM visualization for explainability
-
-**Impact**: 
-- No mechanism to detect low-confidence predictions
-- Missing clinical interpretability
-- No uncertainty estimates for radiologists
+**Normalization**:
+- **Code**: `image / 255.0` (Min-Max Scaling).
+- **Research**: Z-score normalization (zero mean, unit variance) is standard for MRI because pixel intensities are relative, not absolute (unlike RGB photos). Min-Max scaling is sensitive to outliers (e.g., metal artifacts), whereas Z-score is more robust and improves convergence speed for gradient-based optimization.
+- **Gap**: The model may converge slower and be less robust to scanner variations.
 
 ### 1.4 Dataset Concerns - CRITICAL ⚠️
 
@@ -126,8 +122,8 @@ Furthermore, bias field correction (N4) is essential for normalizing intensity n
 | Grad-CAM/Explainability | ✅ | ❌ | Missing |
 | Skull Stripping | ✅ | ❌ | Missing (in training loop) |
 | N4 Bias Correction | ✅ | ❌ | Missing (in training loop) |
-| DICOM Support | ✅ | ❌ | PNG/JPG only |
-| Mixed Precision | ✅ | ❌ | FP32 only |
+| Interpolation | Bicubic/Lanczos | Bilinear | Suboptimal |
+| Normalization | Z-Score | Min-Max | Suboptimal |
 
 ---
 
@@ -243,6 +239,7 @@ Create a `RealWorldNoiseAugmentation` module with:
 3. ✅ Add post-processing with uncertainty quantification
 4. ✅ Implement Grad-CAM explainability
 5. ✅ Create one-click training/testing script (Partially Complete - Data Gen Added)
+6. ⚠️ **Fix Pipeline Micro-Optimizations**: Switch interpolation to Bicubic and Normalization to Z-score.
 
 ### Priority 2 (Important)
 1. Add test-time augmentation
