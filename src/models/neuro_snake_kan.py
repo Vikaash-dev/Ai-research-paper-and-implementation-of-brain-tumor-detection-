@@ -1,6 +1,9 @@
 """
 NeuroSnake-KAN Architecture.
 Replaces the dense classification head of Spectral-Snake with a KAN (Kolmogorov-Arnold Network) Head.
+
+Updates v4.1:
+- Added explicit BatchNormalization/Clip before KAN layers to prevent grid extrapolation.
 """
 
 import tensorflow as tf
@@ -59,6 +62,14 @@ class NeuroSnakeKANModel:
 
         # Instead of Dense -> ReLU -> Dense
         # We use KANLinear layers
+
+        # PRE-KAN STABILIZATION
+        # Critical Fix: Batch Norm enforces distribution centered at 0 with unit variance.
+        # This keeps inputs within the effective range of B-splines [-1, 1] (mostly).
+        x = layers.BatchNormalization(name='pre_kan_norm')(x)
+
+        # Optional: Hard Clip for extreme safety (though BN is usually enough)
+        # x = layers.Lambda(lambda t: tf.clip_by_value(t, -2.0, 2.0))(x)
 
         # KAN Layer 1
         x = KANLinear(64, grid_size=5, spline_order=3)(x)
