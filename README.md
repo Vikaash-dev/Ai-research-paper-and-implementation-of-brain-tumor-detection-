@@ -80,6 +80,16 @@ We have integrated 5 cutting-edge research architectures into the Phoenix Protoc
 
 See **[research_artifacts/GRAND_SUMMARY.md](research_artifacts/GRAND_SUMMARY.md)** for the full scientific report.
 
+## 🔬 Critical Research Analysis
+
+To ensure scientific rigor, we conducted adversarial analysis of our own architectures against SOTA literature (2024-2025).
+
+*   **[NEGATIVE_ANALYSIS.md](NEGATIVE_ANALYSIS.md)**: A "Red Teaming" report identifying failure modes (e.g., KAN instability, ODE stiffness).
+*   **[CROSS_ANALYSIS_REPORT.md](CROSS_ANALYSIS_REPORT.md)**: Benchmarks NeuroSnake against competitors like "MedKAN" and "HyDA".
+*   **[TECHNICAL_SPECS.md](TECHNICAL_SPECS.md)**: Atomic deconstruction of the Hyper-Liquid system components.
+
+> "The Hyper-Liquid model strikes the best balance, offering near-SOTA accuracy and extreme robustness by dynamically modulating its own 'brain physics'." - *AI Scientist Grand Summary*
+
 ---
 
 ## ☁️ Cloud Deployment (New)

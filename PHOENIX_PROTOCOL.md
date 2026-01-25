@@ -94,4 +94,10 @@ The protocol maintains backward compatibility with the original v1.0 architectur
 
 ---
 
+## 5. Security & Robustness
+
+We acknowledge the limitations of deep learning in critical care. Refer to the **[NEGATIVE_ANALYSIS.md](NEGATIVE_ANALYSIS.md)** report for a detailed breakdown of potential failure modes (e.g., KAN grid extrapolation, ODE stiffness) and our mitigation strategies.
+
+---
+
 **Medical Disclaimer**: These advanced architectures are research artifacts. Clinical validation on multi-center data is required before use in patient care.
