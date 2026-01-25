@@ -418,6 +418,84 @@ def create_neurosnake_with_coordinate_attention(
     return model
 
 
+def create_neurosnake_with_sevector_attention(
+    input_shape=(config.IMG_HEIGHT, config.IMG_WIDTH, config.IMG_CHANNELS),
+    num_classes=config.NUM_CLASSES,
+    dropout_rate=0.3,
+    use_mobilevit=True
+):
+    """
+    Create NeuroSnake model with SEVector Attention (Channel Attention).
+
+    Alternative to Coordinate Attention. SEVector focuses on "what" (channel recalibration)
+    rather than "where" (positional attention).
+
+    Args:
+        input_shape: Input image shape
+        num_classes: Number of output classes
+        dropout_rate: Dropout rate
+        use_mobilevit: Include MobileViT block
+
+    Returns:
+        Keras model with SEVector Attention
+    """
+    if not SEVECTOR_AVAILABLE:
+        raise ImportError("SEVector Attention module not available.")
+
+    inputs = layers.Input(shape=input_shape, name='input')
+
+    # Stage 1: Initial processing
+    x = layers.Conv2D(32, 3, strides=2, padding='same', name='stem_conv')(inputs)
+    x = layers.BatchNormalization(name='stem_bn')(x)
+    x = layers.Activation('relu', name='stem_act')(x)
+
+    # Stage 2: Snake Conv + SEVector (Stride 4)
+    x = SnakeConvBlock(64, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block1')(x)
+    x = SEVectorBlock(filters=64, reduction_ratio=8, name='se1')(x)
+    x = layers.MaxPooling2D(2, name='pool1')(x)
+
+    # Stage 3: Snake Conv + SEVector (Stride 8)
+    x = SnakeConvBlock(128, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block2')(x)
+    x = SEVectorBlock(filters=128, reduction_ratio=8, name='se2')(x)
+    x = layers.MaxPooling2D(2, name='pool2')(x)
+
+    # Stage 4: Snake Conv + SEVector (Stride 16)
+    x = SnakeConvBlock(256, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block3')(x)
+    x = SEVectorBlock(filters=256, reduction_ratio=8, name='se3')(x)
+    x = layers.MaxPooling2D(2, name='pool3')(x)
+
+    # Stage 5: Deepest layer
+    x = SnakeConvBlock(512, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block4')(x)
+
+    if use_mobilevit:
+        x = MobileViTBlock(
+            filters=512,
+            num_heads=8,
+            mlp_ratio=2,
+            dropout_rate=dropout_rate,
+            name='mobilevit_block'
+        )(x)
+
+    x = SEVectorBlock(filters=512, reduction_ratio=8, name='se4')(x)
+    x = layers.MaxPooling2D(2, name='pool4')(x)
+
+    # Head
+    x = layers.GlobalAveragePooling2D(name='global_pool')(x)
+    x = layers.Dense(256, activation='relu', name='fc1')(x)
+    x = layers.BatchNormalization(name='fc_bn1')(x)
+    x = layers.Dropout(0.5, name='fc_dropout1')(x)
+
+    x = layers.Dense(128, activation='relu', name='fc2')(x)
+    x = layers.BatchNormalization(name='fc_bn2')(x)
+    x = layers.Dropout(0.5, name='fc_dropout2')(x)
+
+    outputs = layers.Dense(num_classes, activation='softmax', name='output')(x)
+
+    model = keras.Model(inputs=inputs, outputs=outputs, name='NeuroSnake_SEVector')
+
+    return model
+
+
 def create_baseline_model(**kwargs):
     """
     Factory function to create baseline model.

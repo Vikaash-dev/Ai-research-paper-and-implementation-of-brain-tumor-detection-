@@ -95,7 +95,13 @@ def train_model(args):
             create_neurosnake_with_coordinate_attention,
             create_baseline_model
         )
-        from src.phoenix_optimizer import create_adan_optimizer, create_focal_loss
+        from models.neurokan_model import create_neurokan_model
+        from src.phoenix_optimizer import (
+            create_adan_optimizer,
+            create_focal_loss,
+            create_log_cosh_dice_loss,
+            create_boundary_loss
+        )
         from src.physics_informed_augmentation import PhysicsInformedAugmentation
         from src.data_deduplication import ImageDeduplicator
         from src.clinical_preprocessing import ClinicalPreprocessing
@@ -165,12 +171,20 @@ def train_model(args):
             dropout_rate=config.DROPOUT_RATE
         )
     elif args.model_type == 'neurosnake_ca':
-        print("  Creating NeuroSnake + Coordinate Attention model (RECOMMENDED)...")
+        print("  Creating NeuroSnake + Coordinate Attention model...")
         print("  ✓ Position-preserving attention for superior medical imaging performance")
         model = create_neurosnake_with_coordinate_attention(
             input_shape=(config.IMG_HEIGHT, config.IMG_WIDTH, config.IMG_CHANNELS),
             num_classes=config.NUM_CLASSES,
             use_mobilevit=True,
+            dropout_rate=config.DROPOUT_RATE
+        )
+    elif args.model_type == 'neurokan':
+        print("  Creating NeuroKAN model (SOTA 2025)...")
+        print("  ✓ Kolmogorov-Arnold Networks + Snake Convolutions + Boundary Loss")
+        model = create_neurokan_model(
+            input_shape=(config.IMG_HEIGHT, config.IMG_WIDTH, config.IMG_CHANNELS),
+            num_classes=config.NUM_CLASSES,
             dropout_rate=config.DROPOUT_RATE
         )
     elif args.model_type == 'baseline':
@@ -198,7 +212,20 @@ def train_model(args):
         beta3=0.99
     )
     
-    loss = create_focal_loss(alpha=0.25, gamma=2.0)
+    if args.model_type == 'neurokan':
+        # Use Compound Loss for NeuroKAN
+        focal = create_focal_loss(alpha=0.25, gamma=2.0, label_smoothing=0.1)
+        dice = create_log_cosh_dice_loss()
+        boundary = create_boundary_loss()
+
+        def compound_loss(y_true, y_pred):
+            return focal(y_true, y_pred) + dice(y_true, y_pred) + 0.5 * boundary(y_true, y_pred)
+
+        loss = compound_loss
+        loss_name = "Compound (Focal + LogCoshDice + Boundary)"
+    else:
+        loss = create_focal_loss(alpha=0.25, gamma=2.0)
+        loss_name = "Focal Loss (α=0.25, γ=2.0)"
     
     model.compile(
         optimizer=optimizer,
@@ -207,7 +234,7 @@ def train_model(args):
     )
     
     print(f"  Optimizer: Adan (β₁=0.98, β₂=0.92, β₃=0.99)")
-    print(f"  Loss: Focal Loss (α=0.25, γ=2.0)")
+    print(f"  Loss: {loss_name}")
     print(f"  Learning rate: {config.LEARNING_RATE}")
     print()
     
@@ -335,9 +362,9 @@ Examples:
                       help='Operation mode: train, test, or setup')
     
     # Training arguments
-    parser.add_argument('--model-type', type=str, default='neurosnake_ca',
-                      choices=['neurosnake', 'neurosnake_ca', 'baseline'],
-                      help='Model architecture: neurosnake (standard), neurosnake_ca (Coordinate Attention - RECOMMENDED), baseline')
+    parser.add_argument('--model-type', type=str, default='neurokan',
+                      choices=['neurosnake', 'neurosnake_ca', 'neurokan', 'baseline'],
+                      help='Model architecture: neurosnake, neurosnake_ca, neurokan (SOTA), baseline')
     parser.add_argument('--epochs', type=int, default=50,
                       help='Number of training epochs')
     parser.add_argument('--data-dir', type=str, default='data',

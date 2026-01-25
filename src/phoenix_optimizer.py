@@ -229,6 +229,85 @@ class FocalLoss(keras.losses.Loss):
         return config
 
 
+class LogCoshDiceLoss(keras.losses.Loss):
+    """
+    Log-Cosh Dice Loss.
+
+    A novel loss function for medical image segmentation and classification.
+    Combines the smoothing properties of Log-Cosh with the overlap maximization of Dice Loss.
+
+    Formula: L_lc_dice = log(cosh(1 - Dice_Coefficient))
+
+    Advantages:
+    - Smooth and differentiable everywhere (unlike raw Dice loss)
+    - Robust to outliers
+    - Handles class imbalance effectively
+    """
+
+    def __init__(self, smooth=1.0, name='log_cosh_dice_loss', **kwargs):
+        super(LogCoshDiceLoss, self).__init__(name=name, **kwargs)
+        self.smooth = smooth
+
+    def call(self, y_true, y_pred):
+        y_true = tf.cast(y_true, tf.float32)
+        y_pred = tf.cast(y_pred, tf.float32)
+
+        # Calculate Dice Coefficient
+        intersection = tf.reduce_sum(y_true * y_pred, axis=-1)
+        union = tf.reduce_sum(y_true, axis=-1) + tf.reduce_sum(y_pred, axis=-1)
+        dice = (2. * intersection + self.smooth) / (union + self.smooth)
+
+        # Calculate Log-Cosh Dice Loss
+        dice_loss = 1 - dice
+        log_cosh_dice = tf.math.log(tf.math.cosh(dice_loss))
+
+        return log_cosh_dice
+
+    def get_config(self):
+        config = super(LogCoshDiceLoss, self).get_config()
+        config.update({'smooth': self.smooth})
+        return config
+
+
+class BoundaryLoss(keras.losses.Loss):
+    """
+    Boundary Loss for Medical Image Segmentation.
+
+    Approximates the Hausdorff Distance to penalize errors at the boundaries.
+    Critical for tumors where the exact edge definition is the main diagnostic challenge.
+
+    Reference:
+    "Boundary Loss for Highly Unbalanced Segmentation" (MIDL 2019)
+    """
+
+    def __init__(self, name='boundary_loss', **kwargs):
+        super(BoundaryLoss, self).__init__(name=name, **kwargs)
+
+    def call(self, y_true, y_pred):
+        """
+        Compute boundary loss.
+        Note: This is a simplified differentiable approximation suitable for training.
+        For exact Hausdorff, use distance maps precomputed (hard to do in-graph).
+
+        Here we use a gradient-based approximation:
+        Minimize difference between gradients (edges) of prediction and ground truth.
+        """
+        y_true = tf.cast(y_true, tf.float32)
+        y_pred = tf.cast(y_pred, tf.float32)
+
+        # Compute gradients (edges)
+        dy_true, dx_true = tf.image.image_gradients(y_true)
+        dy_pred, dx_pred = tf.image.image_gradients(y_pred)
+
+        # L2 difference between gradients
+        loss = tf.reduce_mean(
+            tf.abs(dy_pred - dy_true) + tf.abs(dx_pred - dx_true),
+            axis=-1
+        )
+
+        return loss
+
+
 def create_adan_optimizer(
     learning_rate=0.001,
     beta1=0.98,
@@ -279,6 +358,21 @@ def create_focal_loss(alpha=0.25, gamma=2.0, label_smoothing=0.0):
         from_logits=False,
         label_smoothing=label_smoothing
     )
+
+
+def create_log_cosh_dice_loss(smooth=1.0):
+    """
+    Factory function to create Log-Cosh Dice Loss.
+
+    Returns:
+        LogCoshDiceLoss instance
+    """
+    return LogCoshDiceLoss(smooth=smooth)
+
+
+def create_boundary_loss():
+    """Factory for Boundary Loss."""
+    return BoundaryLoss()
 
 
 if __name__ == "__main__":

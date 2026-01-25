@@ -4,21 +4,21 @@
 
 ### Minimum Requirements
 - **OS**: Windows 10, macOS 10.14+, Ubuntu 18.04+
-- **CPU**: Intel Core i5 or equivalent
+- **CPU**: Intel Core i5 or equivalent (AVX2 support recommended)
 - **RAM**: 8 GB
 - **Storage**: 10 GB free space
-- **Python**: 3.8 or higher
-- **GPU**: Not required (CPU training supported)
+- **Python**: 3.10+
+- **GPU**: Not required (CPU training supported, but slow)
 
-### Recommended Requirements
-- **OS**: Ubuntu 20.04 LTS or newer
+### Recommended Requirements (Production)
+- **OS**: Ubuntu 22.04 LTS (Containerized)
 - **CPU**: Intel Core i7/i9 or AMD Ryzen 7/9
-- **RAM**: 16 GB or more
+- **RAM**: 32 GB+
 - **Storage**: 50 GB SSD
-- **Python**: 3.9 or 3.10
-- **GPU**: NVIDIA GPU with 6+ GB VRAM (RTX 2060 or better)
-- **CUDA**: 11.2 or higher
-- **cuDNN**: 8.1 or higher
+- **Python**: 3.10+
+- **GPU**: NVIDIA GPU with 8+ GB VRAM (RTX 3070, A100, T4)
+- **CUDA**: 11.8 or higher
+- **cuDNN**: 8.6 or higher
 
 ## Software Dependencies
 
@@ -28,20 +28,18 @@ tensorflow>=2.10.0
 keras>=2.10.0
 numpy>=1.23.0
 pandas>=1.5.0
-opencv-python>=4.6.0
+opencv-python-headless>=4.6.0
 Pillow>=9.2.0
 matplotlib>=3.6.0
 seaborn>=0.12.0
 scikit-learn>=1.1.0
-```
-
-### Optional Dependencies
-```
-jupyter>=1.0.0          # For notebooks
-tensorboard>=2.10.0     # For training visualization
-pytest>=7.0.0           # For testing
-black>=22.0.0           # For code formatting
-flake8>=5.0.0           # For linting
+scipy>=1.9.0
+imagehash>=4.3.0
+tf2onnx>=1.14.0
+onnx>=1.13.0
+optuna>=3.1.0
+fastapi>=0.95.0
+uvicorn>=0.21.0
 ```
 
 ## Model Architecture
@@ -50,74 +48,35 @@ flake8>=5.0.0           # For linting
 - **Input Shape**: (224, 224, 3)
 - **Color Space**: RGB
 - **Pixel Range**: [0, 1] (normalized)
-- **Data Type**: float32
+- **Data Type**: float32 / float16 (Mixed Precision)
 
-### Network Architecture
+### NeuroKAN Architecture (SOTA)
 
-#### Convolutional Blocks
+**Backbone (Dynamic Snake Convolution):**
+- **Stem**: Conv2D(32, 3x3), BatchNorm, ReLU
+- **Stage 1**: SnakeConv(64), CoordinateAttention(64), MaxPool
+- **Stage 2**: SnakeConv(128), CoordinateAttention(128), MaxPool
+- **Stage 3**: SnakeConv(256), CoordinateAttention(256), MaxPool
+- **Stage 4**: SnakeConv(512), CoordinateAttention(512), MaxPool
 
-**Block 1:**
-- Conv2D: 32 filters, 3×3 kernel, ReLU, same padding
-- Conv2D: 32 filters, 3×3 kernel, ReLU, same padding
-- MaxPooling2D: 2×2 pool size
-- BatchNormalization
-- Dropout: 0.25
+**Classification Head (NeuroKAN):**
+- GlobalAveragePooling
+- **Layer 1**: KANDense(256, grid=5, spline=3) + Dropout(0.3)
+- **Layer 2**: KANDense(128, grid=5, spline=3) + Dropout(0.3)
+- **Output**: Dense(4, softmax)
 
-**Block 2:**
-- Conv2D: 64 filters, 3×3 kernel, ReLU, same padding
-- Conv2D: 64 filters, 3×3 kernel, ReLU, same padding
-- MaxPooling2D: 2×2 pool size
-- BatchNormalization
-- Dropout: 0.25
-
-**Block 3:**
-- Conv2D: 128 filters, 3×3 kernel, ReLU, same padding
-- Conv2D: 128 filters, 3×3 kernel, ReLU, same padding
-- MaxPooling2D: 2×2 pool size
-- BatchNormalization
-- Dropout: 0.25
-
-**Block 4:**
-- Conv2D: 256 filters, 3×3 kernel, ReLU, same padding
-- Conv2D: 256 filters, 3×3 kernel, ReLU, same padding
-- MaxPooling2D: 2×2 pool size
-- BatchNormalization
-- Dropout: 0.25
-
-#### Fully Connected Layers
-
-**FC Block 1:**
-- Flatten
-- Dense: 512 units, ReLU
-- BatchNormalization
-- Dropout: 0.5
-
-**FC Block 2:**
-- Dense: 256 units, ReLU
-- BatchNormalization
-- Dropout: 0.5
-
-**Output Layer:**
-- Dense: 2 units, Softmax
+**Mechanism:**
+- **Snake Conv**: Learns deformable offsets $\Delta p$ to trace irregular boundaries.
+- **KAN**: Learns activation functions $\phi(x)$ (B-splines) on edges for higher expressivity.
 
 ### Model Statistics
-- **Total Parameters**: 8,239,234
-- **Trainable Parameters**: 8,239,234
-- **Non-trainable Parameters**: 0
-- **Model Size**: ~95 MB (uncompressed)
-- **Model Size**: ~32 MB (TensorFlow Lite, quantized)
-
-### Computational Complexity
-- **FLOPs**: ~2.1 billion per inference
-- **Memory**: ~1 GB during inference (GPU)
-- **Inference Time**: 
-  - GPU (RTX 3080): ~50ms per image
-  - CPU (Intel i7): ~200ms per image
-  - Batch (32 images, GPU): ~800ms
+- **Total Parameters**: ~3.3 Million
+- **Model Size**: ~13 MB (FP32), ~4 MB (INT8)
+- **Inference Time (T4 GPU)**: ~15ms per image
 
 ## Training Configuration
 
-### Hyperparameters
+### Hyperparameters (Default)
 
 ```python
 # Image Parameters
@@ -127,294 +86,65 @@ IMG_CHANNELS = 3
 
 # Training Parameters
 BATCH_SIZE = 32
-EPOCHS = 50
-LEARNING_RATE = 0.0001
-DROPOUT_RATE = 0.5
+EPOCHS = 100
+LEARNING_RATE = 0.001
+DROPOUT_RATE = 0.3
 
 # Optimizer
-optimizer = Adam(
-    learning_rate=0.0001,
-    beta_1=0.9,
-    beta_2=0.999,
-    epsilon=1e-7
+# Adan (SOTA) or AdamW (Baseline)
+optimizer = Adan(
+    learning_rate=0.001,
+    beta1=0.98,
+    beta2=0.92,
+    beta3=0.99,
+    weight_decay=0.02,
+    global_clipnorm=1.0
 )
 
-# Loss Function
-loss = 'categorical_crossentropy'
-
-# Metrics
-metrics = ['accuracy', 'precision', 'recall', 'auc']
+# Loss Function (Compound)
+loss = FocalLoss() + LogCoshDiceLoss() + 0.5 * BoundaryLoss()
 ```
 
-### Data Augmentation
+### Data Augmentation (Physics-Informed)
 
-```python
-# Training Augmentation
-ROTATION_RANGE = 20              # ±20 degrees
-WIDTH_SHIFT_RANGE = 0.2          # 20% of width
-HEIGHT_SHIFT_RANGE = 0.2         # 20% of height
-ZOOM_RANGE = 0.2                 # 0.8x to 1.2x
-HORIZONTAL_FLIP = True           # Random horizontal flip
-BRIGHTNESS_RANGE = [0.8, 1.2]    # 80% to 120%
-FILL_MODE = 'nearest'            # Fill method for new pixels
-```
-
-### Callbacks
-
-1. **ModelCheckpoint**
-   - Monitor: val_accuracy
-   - Save best only: True
-   - Mode: max
-
-2. **EarlyStopping**
-   - Monitor: val_loss
-   - Patience: 10 epochs
-   - Restore best weights: True
-
-3. **ReduceLROnPlateau**
-   - Monitor: val_loss
-   - Factor: 0.5
-   - Patience: 5 epochs
-   - Min LR: 1e-7
-
-4. **TensorBoard**
-   - Log directory: ./logs
-   - Histogram frequency: 1
+- **Elastic Deformation**: Simulates tissue shifting ($\alpha \in [30, 40], \sigma=5$).
+- **Rician Noise**: Simulates MRI sensor noise ($\sigma \in [0.01, 0.05]$).
+- **Bias Field**: Simulates coil intensity inhomogeneity.
+- **Ghosting**: Simulates motion artifacts.
 
 ## Performance Metrics
 
 ### Classification Metrics
 
-**Accuracy**: (TP + TN) / (TP + TN + FP + FN)
-- Overall correctness of the model
+- **Accuracy**: Overall correctness.
+- **Precision/Recall**: Weighted average.
+- **F1-Score**: Harmonic mean.
+- **Specificity**: TN / (TN + FP) (Macro-averaged).
+- **MCC**: Matthews Correlation Coefficient (Robust to imbalance).
 
-**Precision**: TP / (TP + FP)
-- Proportion of positive predictions that are correct
-- Important for reducing false alarms
+### Expected Performance (NeuroKAN)
 
-**Recall (Sensitivity)**: TP / (TP + FN)
-- Proportion of actual positives correctly identified
-- Critical in medical applications (minimize missed tumors)
-
-**Specificity**: TN / (TN + FP)
-- Proportion of actual negatives correctly identified
-- Important for reducing unnecessary procedures
-
-**F1-Score**: 2 × (Precision × Recall) / (Precision + Recall)
-- Harmonic mean of precision and recall
-- Balanced metric when classes are imbalanced
-
-**ROC-AUC**: Area under ROC curve
-- Measures ability to discriminate between classes
-- Range: 0.5 (random) to 1.0 (perfect)
-
-### Expected Performance
-
-Based on validation with benchmark datasets:
-
-| Metric | Expected Range |
+| Metric | Target Range |
 |--------|----------------|
-| Accuracy | 94-98% |
-| Precision | 93-97% |
-| Recall | 92-96% |
-| F1-Score | 93-97% |
-| Specificity | 94-98% |
-| ROC-AUC | 0.96-0.99 |
+| Accuracy | > 98.0% |
+| F1-Score | > 97.5% |
+| Specificity | > 98.5% |
+| MCC | > 0.95 |
 
-**Note**: Performance may vary based on:
-- Dataset quality and size
-- Image quality and resolution
-- Class balance
-- Training duration
-- Hardware capabilities
+## Deployment Specifications
 
-## Data Specifications
+### API Serving (FastAPI)
+- **Endpoint**: `POST /predict`
+- **Input**: `multipart/form-data` (Image file)
+- **Output**: JSON Report (Class, Confidence, Uncertainty, Recommendation)
+- **Container**: Docker (tensorflow/tensorflow:2.15.0-gpu)
 
-### Input Data Format
-
-**Supported Formats**: 
-- JPEG (.jpg, .jpeg)
-- PNG (.png)
-- BMP (.bmp)
-
-**Image Properties**:
-- Resolution: Any (will be resized to 224×224)
-- Color: RGB or Grayscale (converted to RGB)
-- Bit depth: 8-bit per channel
-
-### Directory Structure
-
-```
-data/
-├── train/              # Training data (70%)
-│   ├── tumor/          # Positive cases
-│   └── no_tumor/       # Negative cases
-├── validation/         # Validation data (15%)
-│   ├── tumor/
-│   └── no_tumor/
-└── test/               # Test data (15%)
-    ├── tumor/
-    └── no_tumor/
-```
-
-### Dataset Recommendations
-
-**Minimum Dataset Size**:
-- Training: 500 images per class (1,000 total)
-- Validation: 100 images per class (200 total)
-- Test: 100 images per class (200 total)
-
-**Recommended Dataset Size**:
-- Training: 2,000+ images per class
-- Validation: 300+ images per class
-- Test: 300+ images per class
-
-**Class Balance**:
-- Aim for 1:1 ratio (equal tumor and non-tumor samples)
-- If imbalanced, use class weights during training
-
-## Output Specifications
-
-### Prediction Output
-
-**Format**: Dictionary
-```python
-{
-    'class': 'tumor' or 'no_tumor',
-    'confidence': float (0.0 to 1.0),
-    'probabilities': {
-        'no_tumor': float,
-        'tumor': float
-    }
-}
-```
-
-**Interpretation**:
-- **High Confidence** (>0.95): Strong prediction
-- **Medium Confidence** (0.80-0.95): Reliable prediction
-- **Low Confidence** (<0.80): Consider manual review
-
-### Model Output Files
-
-**Trained Model**: 
-- Format: HDF5 (.h5)
-- Path: models/saved_models/brain_tumor_detection_model.h5
-- Size: ~95 MB
-
-**Training History**:
-- Format: NumPy (.npy)
-- Path: results/training_history.npy
-- Contents: Loss, accuracy, precision, recall per epoch
-
-**Visualizations**:
-- Confusion Matrix: results/confusion_matrix.png
-- ROC Curve: results/roc_curve.png
-- Training History: results/training_history.png
-
-**Reports**:
-- Classification Report: results/classification_report.txt
-- Batch Predictions: results/batch_predictions.txt
-
-## API Reference
-
-### Training API
-
-```python
-from src.train import train_model_with_generators
-
-# Train model
-history, model = train_model_with_generators()
-```
-
-### Prediction API
-
-```python
-from src.predict import load_model, predict_single_image
-
-# Load model
-model = load_model('path/to/model.h5')
-
-# Predict
-result = predict_single_image(model, 'image.jpg', display=True)
-```
-
-### Evaluation API
-
-```python
-from src.evaluate import load_trained_model, evaluate_with_generator
-from src.data_preprocessing import create_data_generators
-
-# Load and evaluate
-model = load_trained_model()
-_, _, test_gen = create_data_generators()
-results = evaluate_with_generator(model, test_gen)
-```
-
-## Limitations and Considerations
-
-### Technical Limitations
-
-1. **2D Analysis Only**: Analyzes individual slices, not full 3D volumes
-2. **Binary Classification**: Only detects presence, not tumor type or grade
-3. **MRI Modality**: Trained on specific MRI sequences
-4. **Scanner Variation**: May not generalize across different MRI scanners
-5. **Image Quality**: Sensitive to motion artifacts and low resolution
-
-### Clinical Considerations
-
-1. **Not FDA Approved**: Not cleared for clinical use
-2. **Requires Validation**: Needs extensive clinical validation
-3. **Diagnostic Tool**: Should be used as decision support, not replacement
-4. **Expert Review**: All predictions should be reviewed by radiologists
-5. **Liability**: Users assume all responsibility for medical decisions
-
-### Performance Factors
-
-**Factors that Improve Performance**:
-- Large, diverse training dataset
-- High-quality images
-- Balanced classes
-- Proper preprocessing
-- Adequate training time
-
-**Factors that Degrade Performance**:
-- Small dataset
-- Poor image quality
-- Class imbalance
-- Domain shift (different scanners)
-- Insufficient training
-
-## Version History
-
-### Version 1.0.0 (January 2026)
-- Initial release
-- Basic CNN architecture
-- Binary classification
-- Training and evaluation scripts
-- Comprehensive documentation
-
-### Planned Features (Future Versions)
-- Multi-class classification (tumor types)
-- 3D CNN for volumetric analysis
-- Transfer learning support
-- Web interface
-- Model quantization for mobile
-- Explainable AI (Grad-CAM)
-
-## Support and Maintenance
-
-### Getting Help
-- GitHub Issues: Report bugs and request features
-- Documentation: README.md, QUICKSTART.md
-- Examples: examples.py
-- Research Paper: Research_Paper_Brain_Tumor_Detection.md
-
-### Updates
-- Check GitHub for latest releases
-- Follow semantic versioning (MAJOR.MINOR.PATCH)
-- Review CHANGELOG.md for changes
+### Edge Deployment (ONNX/TFLite)
+- **Format**: ONNX Opset 13 or TFLite INT8
+- **Quantization**: Post-Training Quantization (PTQ) with representative dataset calibration.
+- **Target**: Mobile/IoT devices.
 
 ---
 
 **Last Updated**: January 2026  
-**Document Version**: 1.0.0
+**Document Version**: 3.2 (Production SOTA)

@@ -11,7 +11,8 @@ import seaborn as sns
 from sklearn.metrics import (
     classification_report, confusion_matrix,
     roc_curve, auc, accuracy_score,
-    precision_score, recall_score, f1_score
+    precision_score, recall_score, f1_score,
+    matthews_corrcoef
 )
 import tensorflow as tf
 from tensorflow import keras
@@ -75,14 +76,28 @@ def evaluate_with_generator(model, test_generator):
     precision = precision_score(y_true, y_pred, average='weighted')
     recall = recall_score(y_true, y_pred, average='weighted')
     f1 = f1_score(y_true, y_pred, average='weighted')
+    mcc = matthews_corrcoef(y_true, y_pred)
+
+    # Calculate Specificity (for binary/multiclass)
+    # For multiclass, we calculate average specificity
+    cm = confusion_matrix(y_true, y_pred)
+    FP = cm.sum(axis=0) - np.diag(cm)
+    FN = cm.sum(axis=1) - np.diag(cm)
+    TP = np.diag(cm)
+    TN = cm.sum() - (FP + FN + TP)
+
+    # Macro-average specificity
+    specificity = np.mean(TN / (TN + FP + 1e-10))
     
     print("\n" + "="*80)
     print("EVALUATION RESULTS")
     print("="*80)
-    print(f"\nAccuracy:  {accuracy:.4f} ({accuracy*100:.2f}%)")
-    print(f"Precision: {precision:.4f}")
-    print(f"Recall:    {recall:.4f}")
-    print(f"F1-Score:  {f1:.4f}")
+    print(f"\nAccuracy:    {accuracy:.4f} ({accuracy*100:.2f}%)")
+    print(f"Precision:   {precision:.4f}")
+    print(f"Recall:      {recall:.4f}")
+    print(f"Specificity: {specificity:.4f}")
+    print(f"F1-Score:    {f1:.4f}")
+    print(f"MCC:         {mcc:.4f}")
     
     # Classification report
     print("\n" + "-"*80)
@@ -96,10 +111,12 @@ def evaluate_with_generator(model, test_generator):
     with open(report_path, 'w') as f:
         f.write("BRAIN TUMOR DETECTION - CLASSIFICATION REPORT\n")
         f.write("="*80 + "\n\n")
-        f.write(f"Accuracy:  {accuracy:.4f} ({accuracy*100:.2f}%)\n")
-        f.write(f"Precision: {precision:.4f}\n")
-        f.write(f"Recall:    {recall:.4f}\n")
-        f.write(f"F1-Score:  {f1:.4f}\n\n")
+        f.write(f"Accuracy:    {accuracy:.4f} ({accuracy*100:.2f}%)\n")
+        f.write(f"Precision:   {precision:.4f}\n")
+        f.write(f"Recall:      {recall:.4f}\n")
+        f.write(f"Specificity: {specificity:.4f}\n")
+        f.write(f"F1-Score:    {f1:.4f}\n")
+        f.write(f"MCC:         {mcc:.4f}\n\n")
         f.write("Per-Class Metrics:\n")
         f.write("-"*80 + "\n")
         f.write(report)

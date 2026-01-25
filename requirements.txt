@@ -5,7 +5,7 @@ keras>=2.10.0
 # Data Processing
 numpy>=1.23.0
 pandas>=1.5.0
-opencv-python>=4.6.0
+opencv-python-headless>=4.6.0
 Pillow>=9.2.0
 
 # Visualization
@@ -42,6 +42,7 @@ tensorflow-model-optimization>=0.7.0  # Quantization-Aware Training (QAT)
 optuna>=3.1.0  # Hyperparameter optimization
 fastapi>=0.95.0  # API serving
 uvicorn>=0.21.0  # ASGI server
+python-multipart>=0.0.6 # For file uploads in FastAPI
 
 # P2 Features (Nice-to-have)
 mlflow>=2.2.0  # Experiment tracking and model registry
