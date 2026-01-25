@@ -1,133 +1,44 @@
-# LLM Context File: Phoenix Protocol - Complete Project Understanding
+# LLM Context: NeuroSnake Research System State
 
-**Version**: 1.0  
-**Date**: January 6, 2026  
-**Purpose**: Provide complete context for any AI/LLM working on this project  
-**Target**: Enable rapid onboarding and deep understanding without reading all files
+**Date:** January 25, 2026
+**Status:** Phase 5 Complete (Grand Unification)
 
----
+## 1. System Architecture Overview
 
-## 🎯 Project Overview - The 60-Second Summary
+The repository hosts a unified framework for "NeuroSnake" architectures, designed to solve the "Stability-Accuracy-Efficiency" trilemma in medical imaging.
 
-**What**: Phoenix Protocol - A production-ready brain tumor detection system  
-**How**: Hybrid CNN architecture (Dynamic Snake Convolutions + Coordinate Attention + MobileViT)  
-**Why**: Address critical vulnerabilities in baseline lightweight CNNs while maintaining edge deployability  
-**Status**: Production-ready (Grade A+, with all P1/P2 features implemented)  
-**Innovation**: Position-preserving attention + deformable convolutions for medical imaging
+### 1.1 Model Registry (`src/models/`)
 
----
+| Model | Core Mechanism | Parameter Count | Key Innovation |
+|-------|----------------|-----------------|----------------|
+| **Hyper-Liquid Snake** | `HyperLiquidConv2D` | 1.54M | Meta-learning of ODE time-constants ($\tau$) for contrast adaptation. |
+| **NeuroSnake-KAN** | `KANLinear` | 0.94M | B-spline activation functions replacing MLPs for efficiency. |
+| **Liquid-Snake** | `EfficientLiquidConv2D` | 1.54M | Continuous-time dynamics for noise robustness. |
+| **NeuroSnake-Spectral** | `SpectralGatingBlock` | 0.78M | FFT-based global mixing with $O(N \log N)$ complexity. |
 
-## 📖 Project Genesis - The Story Behind the Code
+### 1.2 Operational Capabilities
 
-### The Original Problem (arXiv:2504.21188)
-A research paper proposed a "lightweight CNN" achieving 98.78% accuracy on brain tumor classification. However, forensic analysis revealed:
+*   **Training (`src/train_phoenix.py`)**: Supports all 4 architectures via `--model-type`. Features a **Synthetic Data Fallback** for CI/CD.
+*   **Simulation (`tools/`)**: Validated simulation scripts for Noise (Liquid), Contrast (Hyper), and OOD (TTT) scenarios.
+*   **Deployment (`start_cloud_training.sh`)**: One-click orchestration for Deepnote/Camber environments.
 
-1. **Data Leakage**: Br35H/Sartaj datasets contain duplicates across train/test splits
-2. **Architectural Limitations**: Standard 3×3 convolutions can't capture irregular tumor boundaries
-3. **Lack of Position Awareness**: Global pooling destroys spatial information
-4. **No Clinical Validation**: Single-split training, no uncertainty quantification
+## 2. Codebase Statistics
 
-**Expected Real Accuracy**: 93-95% (not 98.78%) after deduplication
+*   **Total Models**: 4 Research Variants + 1 Baseline.
+*   **Core Layers**:
+    *   `SnakeConvBlock`: 4 per model.
+    *   `EfficientLiquidConv2D`: 3 per Liquid model.
+    *   `KANLinear`: 2 per KAN model.
+*   **Input Resolution**: Fixed at 224x224 (Hardcoded in `config.py` and `analyze_codebase.py`).
 
-### The Solution - NeuroSnake Architecture
-Complete reimagining with:
-- Dynamic Snake Convolutions (irregular boundaries)
-- Coordinate Attention (position-preserving)  
-- MobileViT (global context)
-- Adan optimizer (magnitude-sensitive)
-- Production infrastructure (multi-GPU, QAT, MLflow)
+## 3. Known Limitations (Self-Reported)
 
-**Target**: 99.0-99.2% accuracy
+1.  **Fixed Resolution**: The `SpectralGatingBlock` relies on `tf.signal.rfft2d` which implies spatial dependencies that may not generalize zero-shot to different resolutions without resizing.
+2.  **Simulation Bias**: "Robustness" metrics are currently derived from synthetic noise injection (`tools/generate_liquid_simulation.py`), not real clinical artifacts.
+3.  **Hyperparameter Sensitivity**: The `tau` range in `HyperLiquid` is clamped to `[0.01, 10.0]`. If the network predicts values near boundaries, gradients may vanish.
 
----
+## 4. File Map
 
-## 🏗️ Complete File Structure
-
-### Core Architecture (`models/`)
-- `dynamic_snake_conv.py` - Deformable convolutions for irregular shapes
-- `coordinate_attention.py` - Position-preserving attention
-- `neurosnake_model.py` - Complete hybrid architecture
-- `sevector_attention.py` - SE attention (for comparison)
-
-### Data Pipeline (`src/`)
-- `data_deduplication.py` - pHash duplicate detection
-- `physics_informed_augmentation.py` - MRI-specific augmentations
-- `clinical_preprocessing.py` - Skull strip, bias correction, CLAHE
-
-### Training Infrastructure (`src/`)
-- `phoenix_optimizer.py` - Adan optimizer, Focal Loss
-- `train_phoenix.py` - Complete training pipeline
-- `training_improvements.py` - **P0 features** (mixed precision, k-fold, etc.)
-
-### P1/P2 Features (`src/`)
-- `p1_features.py` - Multi-GPU, QAT, HPO, ensemble, etc.
-- `p2_features.py` - Docker, MLflow, A/B testing, caching
-
-### Deployment (`src/`)
-- `onnx_deployment.py` - Multi-platform export
-- `int8_quantization.py` - Post-training quantization
-- `clinical_postprocessing.py` - TTA, uncertainty, Grad-CAM
-
-### Entry Point
-- `one_click_train_test.py` - Complete automation script
-
----
-
-## 🎓 Key Learnings
-
-1. **Position Information is Critical**: Don't use Global Average Pooling for medical images
-2. **Data Leakage is Rampant**: Always deduplicate with pHash before training
-3. **Lightweight ≠ Simple**: Smart design (factorized attention) not capability removal
-4. **Medical AI Needs More Than Accuracy**: Uncertainty, explainability, calibration
-5. **Optimizer Choice Matters**: Medical imaging needs magnitude-sensitive optimization
-6. **Multi-GPU is Easy with MirroredStrategy**: TensorFlow makes it simple
-7. **QAT Beats PTQ**: Training with quantization awareness gives better results
-8. **ONNX is Essential**: Cross-platform deployment is non-negotiable
-
----
-
-## 📊 Project Statistics
-
-- **32 Python files**, 8,256 LOC
-- **280 functions**, 47 classes
-- **15 documentation files**, 176.4 KB
-- **P0 features**: 11/11 (100%)
-- **P1 features**: 7/7 (100%)
-- **P2 features**: 5/5 (100%)
-- **Final Grade**: A+ (100% feature complete)
-
----
-
-## 🚀 Quick Start
-
-```bash
-# Install dependencies
-pip install -r requirements.txt
-
-# Train with all features
-python one_click_train_test.py --mode train --model-type neurosnake_ca \\
-    --use-mixed-precision --k-fold 5 --deduplicate
-
-# Multi-GPU training
-python -c "from src.p1_features import MultiGPUTrainer; ..."
-
-# Deploy to ONNX
-python -c "from src.onnx_deployment import export_to_onnx; ..."
-```
-
----
-
-## 🎯 For New Contributors
-
-1. Read this file completely
-2. Run `python analyze_project.py` to see current state
-3. Check `COMPLETE_FILE_ANALYSIS.md` for detailed breakdown
-4. Study one component deeply before modifying
-5. Test relentlessly (medical AI must be correct)
-
----
-
-**Status**: ✅ Production-Ready | Research-Complete | Clinically Viable  
-**Grade**: A+ (100% feature complete)
-
-See other documentation files for deep dives on specific topics.
+*   `src/models/`: Neural architectures.
+*   `tools/`: Research agents (Tavily search, benchmarking).
+*   `research_artifacts/`: Generated papers and logs.
