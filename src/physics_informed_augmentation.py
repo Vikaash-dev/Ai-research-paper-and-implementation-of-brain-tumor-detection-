@@ -6,7 +6,6 @@ to simulate real-world MRI artifacts instead of generic augmentations.
 
 import numpy as np
 import cv2
-from scipy.ndimage import gaussian_filter, map_coordinates
 from typing import Tuple, Optional
 import tensorflow as tf
 
@@ -49,9 +48,7 @@ class PhysicsInformedAugmentation:
         Apply elastic deformation to simulate tissue deformations.
         Critical for capturing irregular, finger-like infiltrations of Glioblastomas.
         
-        Based on:
-        Simard, Steinkraus and Platt, "Best Practices for Convolutional Neural Networks
-        applied to Visual Document Analysis", ICDAR, 2003.
+        Optimized with OpenCV.
         
         Args:
             image: Input image (H, W, C) or (H, W)
@@ -72,43 +69,32 @@ class PhysicsInformedAugmentation:
             sigma = self.elastic_sigma
         
         shape = image.shape[:2]
+        h, w = shape
         
         # Generate random displacement fields
-        dx = gaussian_filter(
-            (random_state.rand(*shape) * 2 - 1), 
-            sigma, 
-            mode="constant", 
-            cval=0
-        ) * alpha
+        noise_x = (random_state.rand(*shape) * 2 - 1).astype(np.float32)
+        noise_y = (random_state.rand(*shape) * 2 - 1).astype(np.float32)
         
-        dy = gaussian_filter(
-            (random_state.rand(*shape) * 2 - 1), 
-            sigma, 
-            mode="constant", 
-            cval=0
-        ) * alpha
+        dx = cv2.GaussianBlur(noise_x, (0, 0), sigma) * alpha
+        dy = cv2.GaussianBlur(noise_y, (0, 0), sigma) * alpha
         
         # Create meshgrid
-        x, y = np.meshgrid(np.arange(shape[1]), np.arange(shape[0]))
-        indices = np.reshape(y + dy, (-1, 1)), np.reshape(x + dx, (-1, 1))
+        x, y = np.meshgrid(np.arange(w), np.arange(h))
         
-        # Apply deformation to each channel
-        if len(image.shape) == 3:
-            deformed = np.zeros_like(image)
-            for i in range(image.shape[2]):
-                deformed[:, :, i] = map_coordinates(
-                    image[:, :, i], 
-                    indices, 
-                    order=1, 
-                    mode='reflect'
-                ).reshape(shape)
-        else:
-            deformed = map_coordinates(
-                image, 
-                indices, 
-                order=1, 
-                mode='reflect'
-            ).reshape(shape)
+        # Calculate map_x and map_y for cv2.remap
+        map_x = (x + dx).astype(np.float32)
+        map_y = (y + dy).astype(np.float32)
+
+        # Apply remap
+        # cv2.INTER_LINEAR corresponds to order=1
+        # cv2.BORDER_REFLECT corresponds to mode='reflect'
+        deformed = cv2.remap(
+            image,
+            map_x,
+            map_y,
+            interpolation=cv2.INTER_LINEAR,
+            borderMode=cv2.BORDER_REFLECT
+        )
         
         return deformed
     
@@ -172,6 +158,8 @@ class PhysicsInformedAugmentation:
         
         This is caused by RF coil inhomogeneities and is a common MRI artifact.
         
+        Optimized with OpenCV.
+
         Args:
             image: Input image
             strength: Strength of the bias field
@@ -186,11 +174,18 @@ class PhysicsInformedAugmentation:
         shape = image.shape[:2]
         
         # Generate smooth bias field using low-frequency noise
-        bias_field = random_state.randn(*shape)
-        bias_field = gaussian_filter(bias_field, sigma=shape[0] / 4)
+        bias_field = random_state.randn(*shape).astype(np.float32)
+
+        sigma = shape[0] / 4
+        bias_field = cv2.GaussianBlur(bias_field, (0, 0), sigma)
         
         # Normalize bias field
-        bias_field = (bias_field - bias_field.min()) / (bias_field.max() - bias_field.min())
+        min_val, max_val, _, _ = cv2.minMaxLoc(bias_field)
+        if max_val - min_val == 0:
+            bias_field = np.zeros_like(bias_field)
+        else:
+            bias_field = (bias_field - min_val) / (max_val - min_val)
+
         bias_field = 1 + strength * (bias_field - 0.5) * 2
         
         # Apply bias field
