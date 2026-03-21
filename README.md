@@ -1,3 +1,4 @@
+None of the components are validated .this is for an research project.
 # Brain Tumor Detection Using Deep Learning - Phoenix Protocol
 
 **A Complete, Production-Ready Neuro-Oncology AI System with Multiple Research Versions**
