@@ -72,18 +72,9 @@ def create_data_generators_with_physics_augmentation(
             apply_probability=0.5
         )
         
-        def augment_fn(image, label):
-            # Apply physics-informed augmentation
-            image_np = image.numpy()
-            augmented = augmentor.augment(image_np)
-            return tf.convert_to_tensor(augmented, dtype=tf.float32), label
-        
         def apply_physics_augmentation(image, label):
-            image, label = tf.py_function(
-                func=augment_fn,
-                inp=[image, label],
-                Tout=[tf.float32, tf.int32]
-            )
+            # Use native TensorFlow augmentation (runs on GPU, no python overhead)
+            image = augmentor.augment_tf(image)
             image.set_shape([img_size[0], img_size[1], 3])
             return image, label
     

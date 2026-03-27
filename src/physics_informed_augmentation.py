@@ -288,6 +288,211 @@ class PhysicsInformedAugmentation:
         
         return result
 
+    def _apply_dense_image_warp(self, image, flow):
+        """
+        Apply dense image warp using flow field.
+        Args:
+            image: (H, W, C)
+            flow: (H, W, 2) - displacement in pixels (dy, dx)
+        """
+        shape = tf.shape(image)
+        h, w = shape[0], shape[1]
+
+        # Create meshgrid
+        y, x = tf.meshgrid(tf.range(h), tf.range(w), indexing='ij')
+        y = tf.cast(y, tf.float32)
+        x = tf.cast(x, tf.float32)
+
+        # Add flow
+        y_new = y + flow[:, :, 0]
+        x_new = x + flow[:, :, 1]
+
+        # Clip to boundaries
+        # Note: We don't clip strictly to 0..h-1 because we want boundary mode 'reflect' ideally
+        # But for simplicity and TF gathering, we clamp.
+        # Ideally we should implement 'reflect' but clamp is OK for small deformations.
+        y_new = tf.clip_by_value(y_new, 0.0, tf.cast(h - 1, tf.float32))
+        x_new = tf.clip_by_value(x_new, 0.0, tf.cast(w - 1, tf.float32))
+
+        # Interpolate (Bilinear)
+        # Gather 4 corners
+        y0 = tf.cast(tf.floor(y_new), tf.int32)
+        x0 = tf.cast(tf.floor(x_new), tf.int32)
+        y1 = y0 + 1
+        x1 = x0 + 1
+
+        y1 = tf.clip_by_value(y1, 0, h - 1)
+        x1 = tf.clip_by_value(x1, 0, w - 1)
+
+        # Get pixel values
+        wa = (tf.cast(x1, tf.float32) - x_new) * (tf.cast(y1, tf.float32) - y_new)
+        wb = (tf.cast(x1, tf.float32) - x_new) * (y_new - tf.cast(y0, tf.float32))
+        wc = (x_new - tf.cast(x0, tf.float32)) * (tf.cast(y1, tf.float32) - y_new)
+        wd = (x_new - tf.cast(x0, tf.float32)) * (y_new - tf.cast(y0, tf.float32))
+
+        # Helper to gather
+        def gather_pixels(y_coords, x_coords):
+             # Stack for gather_nd: (H, W, 2)
+             indices = tf.stack([y_coords, x_coords], axis=-1)
+             return tf.gather_nd(image, indices)
+
+        Ia = gather_pixels(y0, x0)
+        Ib = gather_pixels(y1, x0)
+        Ic = gather_pixels(y0, x1)
+        Id = gather_pixels(y1, x1)
+
+        # Cast weights to same dtype as image
+        wa = tf.expand_dims(tf.cast(wa, image.dtype), -1)
+        wb = tf.expand_dims(tf.cast(wb, image.dtype), -1)
+        wc = tf.expand_dims(tf.cast(wc, image.dtype), -1)
+        wd = tf.expand_dims(tf.cast(wd, image.dtype), -1)
+
+        return wa * Ia + wb * Ib + wc * Ic + wd * Id
+
+    def elastic_deformation_tf(self, image, alpha=None, sigma=None):
+        """TensorFlow implementation of elastic deformation."""
+        if alpha is None:
+             alpha = tf.random.uniform([], *self.elastic_alpha_range)
+        if sigma is None:
+             sigma = self.elastic_sigma
+
+        shape = tf.shape(image)
+        h, w = shape[0], shape[1]
+
+        # Generate random flow
+        # shape: (H, W, 2)
+        noise = tf.random.uniform([1, h, w, 2], -1.0, 1.0)
+
+        # Blur using depthwise conv
+        # Gaussian kernel approximation
+        k_size = int(sigma * 4 + 1)
+        if k_size % 2 == 0: k_size += 1
+
+        # Create 1D Gaussian kernel
+        x = tf.range(-k_size // 2 + 1, k_size // 2 + 1, dtype=tf.float32)
+        g = tf.exp(-(x**2) / (2 * sigma**2))
+        g = g / tf.reduce_sum(g)
+
+        # 2D Kernel: outer product
+        g2d = tf.tensordot(g, g, axes=0)
+        g2d = tf.expand_dims(g2d, -1) # (H, W, 1)
+        g2d = tf.expand_dims(g2d, -1) # (H, W, 1, 1)
+
+        # We have 2 channels (dx, dy). Depthwise conv requires (K, K, Cin, mul)
+        # We want to apply same kernel to both channels independently.
+        # Input: (1, H, W, 2). Kernel: (K, K, 2, 1)
+        kernel = tf.tile(g2d, [1, 1, 2, 1])
+
+        flow = tf.nn.depthwise_conv2d(noise, kernel, strides=[1, 1, 1, 1], padding='SAME')
+        flow = flow * alpha
+        flow = tf.squeeze(flow, axis=0) # (H, W, 2)
+
+        return self._apply_dense_image_warp(image, flow)
+
+    def rician_noise_tf(self, image):
+        """TensorFlow implementation of Rician noise."""
+        sigma = tf.random.uniform([], *self.rician_noise_sigma_range)
+        noise_real = tf.random.normal(tf.shape(image), 0, sigma)
+        noise_imag = tf.random.normal(tf.shape(image), 0, sigma)
+
+        # Simulate magnitude reconstruction
+        noisy_mag = tf.sqrt((image + noise_real)**2 + noise_imag**2)
+        return tf.clip_by_value(noisy_mag, 0.0, 1.0)
+
+    def intensity_inhomogeneity_tf(self, image, strength=0.3):
+        """TensorFlow implementation of intensity inhomogeneity."""
+        shape = tf.shape(image)
+        h, w = shape[0], shape[1]
+
+        # Low freq noise
+        # Generate tiny noise map and resize
+        noise = tf.random.normal([1, 4, 4, 1])
+        bias = tf.image.resize(noise, [h, w], method='bicubic')
+        bias = tf.squeeze(bias) # (H, W) or (H, W, 1) if dims match
+
+        if len(image.shape) == 3 and len(bias.shape) == 2:
+            bias = tf.expand_dims(bias, -1)
+        elif len(bias.shape) == 3 and bias.shape[-1] == 1:
+            pass # already correct
+        else:
+             bias = tf.expand_dims(bias, -1)
+
+        # Normalize
+        b_min = tf.reduce_min(bias)
+        b_max = tf.reduce_max(bias)
+        bias = (bias - b_min) / (b_max - b_min + 1e-6)
+
+        bias = 1.0 + strength * (bias - 0.5) * 2.0
+        return tf.clip_by_value(image * bias, 0.0, 1.0)
+
+    def ghosting_artifact_tf(self, image, num_ghosts=2, intensity=0.2):
+        """TensorFlow implementation of ghosting artifact."""
+        result = image
+        shape = tf.shape(image)
+        h, w = shape[0], shape[1]
+
+        def body(i, res):
+            shift_y = tf.random.uniform([], -h // 20, h // 20 + 1, dtype=tf.int32)
+            shift_x = tf.random.uniform([], -w // 20, w // 20 + 1, dtype=tf.int32)
+            ghost = tf.roll(image, shift=[shift_y, shift_x], axis=[0, 1])
+            return i + 1, res + intensity * ghost
+
+        _, result = tf.while_loop(
+            lambda i, _: i < num_ghosts,
+            body,
+            [0, result]
+        )
+        return tf.clip_by_value(result, 0.0, 1.0)
+
+    def augment_tf(self, image):
+        """
+        Apply physics-informed augmentation pipeline using TensorFlow operations.
+
+        Args:
+            image: Input image tensor (H, W, C)
+
+        Returns:
+            Augmented image tensor
+        """
+        result = image
+
+        # Elastic
+        # Use tf.cond to lazily execute if probability check passes
+        # Note: tf.random.uniform < prob returns a bool tensor.
+
+        rand_elastic = tf.random.uniform([])
+        result = tf.cond(
+            rand_elastic < self.apply_probability,
+            lambda: self.elastic_deformation_tf(result),
+            lambda: result
+        )
+
+        # Rician
+        rand_rician = tf.random.uniform([])
+        result = tf.cond(
+            rand_rician < self.apply_probability,
+            lambda: self.rician_noise_tf(result),
+            lambda: result
+        )
+
+        # Inhomogeneity
+        rand_inhom = tf.random.uniform([])
+        result = tf.cond(
+            rand_inhom < self.apply_probability * 0.5,
+            lambda: self.intensity_inhomogeneity_tf(result),
+            lambda: result
+        )
+
+        # Ghosting
+        rand_ghost = tf.random.uniform([])
+        result = tf.cond(
+            rand_ghost < self.apply_probability * 0.3,
+            lambda: self.ghosting_artifact_tf(result),
+            lambda: result
+        )
+
+        return result
+
 
 class TensorFlowPhysicsAugmentation:
     """
