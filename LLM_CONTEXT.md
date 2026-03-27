@@ -1,7 +1,7 @@
 # LLM Context File: Phoenix Protocol - Complete Project Understanding
 
-**Version**: 1.0  
-**Date**: January 6, 2026  
+**Version**: 1.1
+**Date**: January 25, 2026
 **Purpose**: Provide complete context for any AI/LLM working on this project  
 **Target**: Enable rapid onboarding and deep understanding without reading all files
 
@@ -34,7 +34,7 @@ Complete reimagining with:
 - Dynamic Snake Convolutions (irregular boundaries)
 - Coordinate Attention (position-preserving)  
 - MobileViT (global context)
-- Adan optimizer (magnitude-sensitive)
+- Adan optimizer (magnitude-sensitive) - **Upgraded for Keras 3**
 - Production infrastructure (multi-GPU, QAT, MLflow)
 
 **Target**: 99.0-99.2% accuracy
@@ -53,9 +53,10 @@ Complete reimagining with:
 - `data_deduplication.py` - pHash duplicate detection
 - `physics_informed_augmentation.py` - MRI-specific augmentations
 - `clinical_preprocessing.py` - Skull strip, bias correction, CLAHE
+- `one_click_train_test.py` - **Functional** automation script with data generators
 
 ### Training Infrastructure (`src/`)
-- `phoenix_optimizer.py` - Adan optimizer, Focal Loss
+- `phoenix_optimizer.py` - Adan optimizer (Keras 3 compatible), Focal Loss
 - `train_phoenix.py` - Complete training pipeline
 - `training_improvements.py` - **P0 features** (mixed precision, k-fold, etc.)
 
@@ -69,7 +70,7 @@ Complete reimagining with:
 - `clinical_postprocessing.py` - TTA, uncertainty, Grad-CAM
 
 ### Entry Point
-- `one_click_train_test.py` - Complete automation script
+- `one_click_train_test.py` - Complete automation script (Training & Testing modes)
 
 ---
 
@@ -79,8 +80,8 @@ Complete reimagining with:
 2. **Data Leakage is Rampant**: Always deduplicate with pHash before training
 3. **Lightweight ≠ Simple**: Smart design (factorized attention) not capability removal
 4. **Medical AI Needs More Than Accuracy**: Uncertainty, explainability, calibration
-5. **Optimizer Choice Matters**: Medical imaging needs magnitude-sensitive optimization
-6. **Multi-GPU is Easy with MirroredStrategy**: TensorFlow makes it simple
+5. **Optimizer Choice Matters**: Medical imaging needs magnitude-sensitive optimization (Adan)
+6. **Framework Evolution**: Keras 3 requires strict adherence to new Optimizer APIs (state variable management)
 7. **QAT Beats PTQ**: Training with quantization awareness gives better results
 8. **ONNX is Essential**: Cross-platform deployment is non-negotiable
 
@@ -104,9 +105,11 @@ Complete reimagining with:
 # Install dependencies
 pip install -r requirements.txt
 
-# Train with all features
-python one_click_train_test.py --mode train --model-type neurosnake_ca \\
-    --use-mixed-precision --k-fold 5 --deduplicate
+# Train with one-click script
+python one_click_train_test.py --mode train --model-type neurosnake_ca
+
+# Train with advanced pipeline
+python src/train_phoenix.py --model-type neurosnake --batch-size 32
 
 # Multi-GPU training
 python -c "from src.p1_features import MultiGPUTrainer; ..."
@@ -122,7 +125,7 @@ python -c "from src.onnx_deployment import export_to_onnx; ..."
 1. Read this file completely
 2. Run `python analyze_project.py` to see current state
 3. Check `COMPLETE_FILE_ANALYSIS.md` for detailed breakdown
-4. Study one component deeply before modifying
+4. Study `src/phoenix_optimizer.py` to understand Keras 3 custom optimizers
 5. Test relentlessly (medical AI must be correct)
 
 ---

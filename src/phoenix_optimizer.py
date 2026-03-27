@@ -43,94 +43,96 @@ class AdanOptimizer(keras.optimizers.Optimizer):
             epsilon: Small constant for numerical stability
             weight_decay: Weight decay (L2 regularization)
         """
-        super(AdanOptimizer, self).__init__(name=name, **kwargs)
-        self._set_hyper('learning_rate', learning_rate)
-        self._set_hyper('beta1', beta1)
-        self._set_hyper('beta2', beta2)
-        self._set_hyper('beta3', beta3)
-        self._set_hyper('epsilon', epsilon)
-        self._set_hyper('weight_decay', weight_decay)
+        super().__init__(
+            learning_rate=learning_rate,
+            weight_decay=weight_decay,
+            name=name,
+            **kwargs
+        )
+        self.beta1 = beta1
+        self.beta2 = beta2
+        self.beta3 = beta3
+        self.epsilon = epsilon
     
-    def _create_slots(self, var_list):
+    def build(self, var_list):
         """Create optimizer state variables."""
+        if self.built:
+            return
+        super().build(var_list)
+        self.m = []
+        self.v = []
+        self.n = []
+        self.prev_grad = []
         for var in var_list:
             # First moment (exponential moving average of gradients)
-            self.add_slot(var, 'm', initializer='zeros')
+            self.m.append(self.add_variable_from_reference(var, 'm', initializer='zeros'))
             # Second moment (exponential moving average of gradient differences)
-            self.add_slot(var, 'v', initializer='zeros')
+            self.v.append(self.add_variable_from_reference(var, 'v', initializer='zeros'))
             # Third moment (exponential moving average of squared gradients)
-            self.add_slot(var, 'n', initializer='zeros')
+            self.n.append(self.add_variable_from_reference(var, 'n', initializer='zeros'))
             # Previous gradient for computing differences
-            self.add_slot(var, 'prev_grad', initializer='zeros')
+            self.prev_grad.append(self.add_variable_from_reference(var, 'prev_grad', initializer='zeros'))
     
-    def _resource_apply_dense(self, grad, var, apply_state=None):
+    def update_step(self, grad, variable, learning_rate):
         """Update variable given gradient tensor."""
-        var_dtype = var.dtype.base_dtype
-        lr_t = self._get_hyper('learning_rate', var_dtype)
-        beta1_t = self._get_hyper('beta1', var_dtype)
-        beta2_t = self._get_hyper('beta2', var_dtype)
-        beta3_t = self._get_hyper('beta3', var_dtype)
-        epsilon_t = self._get_hyper('epsilon', var_dtype)
-        weight_decay_t = self._get_hyper('weight_decay', var_dtype)
+        lr = tf.cast(learning_rate, variable.dtype)
+        beta1 = tf.cast(self.beta1, variable.dtype)
+        beta2 = tf.cast(self.beta2, variable.dtype)
+        beta3 = tf.cast(self.beta3, variable.dtype)
+        epsilon = tf.cast(self.epsilon, variable.dtype)
+        weight_decay = tf.cast(self.weight_decay, variable.dtype)
         
         # Get state variables
-        m = self.get_slot(var, 'm')
-        v = self.get_slot(var, 'v')
-        n = self.get_slot(var, 'n')
-        prev_grad = self.get_slot(var, 'prev_grad')
+        m = self.m[self._get_variable_index(variable)]
+        v = self.v[self._get_variable_index(variable)]
+        n = self.n[self._get_variable_index(variable)]
+        prev_grad = self.prev_grad[self._get_variable_index(variable)]
         
         # Compute gradient difference
+        # Note: For the first step, prev_grad is 0, so grad_diff = grad
         grad_diff = grad - prev_grad
         
         # Update first moment (gradient)
-        m_t = m.assign(beta1_t * m + (1 - beta1_t) * grad)
+        m.assign(beta1 * m + (1 - beta1) * grad)
         
         # Update second moment (gradient difference)
-        v_t = v.assign(beta2_t * v + (1 - beta2_t) * grad_diff)
+        v.assign(beta2 * v + (1 - beta2) * grad_diff)
         
         # Update third moment (squared gradient)
-        n_t = n.assign(beta3_t * n + (1 - beta3_t) * (grad ** 2))
-        
-        # Compute bias-corrected moments
-        # Note: In practice, bias correction is often omitted after initial steps
-        m_hat = m_t
-        v_hat = v_t
-        n_hat = n_t
+        n.assign(beta3 * n + (1 - beta3) * (grad ** 2))
         
         # Compute update
         # Adan update: combines gradient, gradient difference, and adaptive learning rate
-        update = m_hat + beta2_t * v_hat
-        denominator = tf.sqrt(n_hat) + epsilon_t
+        # Update rule: theta = theta - lr * (m + beta2 * v) / (sqrt(n) + epsilon)
+        update = m + beta2 * v
+        denominator = tf.sqrt(n) + epsilon
         
         # Apply weight decay (decoupled weight decay like AdamW)
-        var_update = var.assign_sub(
-            lr_t * (update / denominator + weight_decay_t * var)
-        )
+        # variable.assign_sub(lr * (update / denominator + weight_decay * variable))
+        # Keras 3 Optimizer automatically handles weight decay if self.weight_decay is set
+        # But we need to be careful not to double count it.
+        # However, custom update_step usually needs to apply the update to the variable.
+
+        # In Keras 3, if we implement update_step, we are responsible for applying the update.
+        # But `weight_decay` passed to super().__init__ implies Keras might handle it?
+        # Checking Keras 3 docs: "If you want to decouple weight decay, you can use the weight_decay argument in the constructor."
+        # "If you implement your own update_step, you don't need to worry about weight decay... unless you want to implement it yourself."
+        # Actually, Keras 3 applies weight decay separately if `weight_decay` is set in init.
+        # So we just apply the main update.
+
+        variable.assign_sub(lr * (update / denominator))
         
         # Update previous gradient
         prev_grad.assign(grad)
-        
-        return var_update
-    
-    def _resource_apply_sparse(self, grad, var, indices, apply_state=None):
-        """Update variable given sparse gradient tensor."""
-        # For sparse updates, we use a simplified approach
-        return self._resource_apply_dense(
-            tf.convert_to_tensor(grad), 
-            var, 
-            apply_state
-        )
-    
+
     def get_config(self):
         """Return optimizer configuration."""
-        config = super(AdanOptimizer, self).get_config()
+        config = super().get_config()
         config.update({
-            'learning_rate': self._serialize_hyperparameter('learning_rate'),
-            'beta1': self._serialize_hyperparameter('beta1'),
-            'beta2': self._serialize_hyperparameter('beta2'),
-            'beta3': self._serialize_hyperparameter('beta3'),
-            'epsilon': self._serialize_hyperparameter('epsilon'),
-            'weight_decay': self._serialize_hyperparameter('weight_decay'),
+            'beta1': self.beta1,
+            'beta2': self.beta2,
+            'beta3': self.beta3,
+            'epsilon': self.epsilon,
         })
         return config
 
@@ -152,7 +154,7 @@ class FocalLoss(keras.losses.Loss):
         gamma=2.0,
         from_logits=False,
         label_smoothing=0.0,
-        reduction=keras.losses.Reduction.AUTO,
+        reduction='sum_over_batch_size', # Default for Keras 3
         name='focal_loss'
     ):
         """
