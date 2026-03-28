@@ -14,7 +14,7 @@ from tensorflow import keras
 
 # Import from local modules (assumes package is properly installed or run from project root)
 try:
-    from models.neurosnake_model import create_neurosnake_model, create_baseline_model
+    from models.neurosnake_model import create_neurosnake_model, create_baseline_model, create_neurosnake_with_coordinate_attention
     from src.phoenix_optimizer import create_adan_optimizer, create_focal_loss
     from src.physics_informed_augmentation import PhysicsInformedAugmentation
     import config
@@ -22,7 +22,7 @@ except ImportError:
     # Fallback: Add parent directory to path if imports fail
     # NOTE: This is a temporary workaround. For production, use proper package installation.
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from models.neurosnake_model import create_neurosnake_model, create_baseline_model
+    from models.neurosnake_model import create_neurosnake_model, create_baseline_model, create_neurosnake_with_coordinate_attention
     from src.phoenix_optimizer import create_adan_optimizer, create_focal_loss
     from src.physics_informed_augmentation import PhysicsInformedAugmentation
     import config
@@ -85,6 +85,10 @@ def create_data_generators_with_physics_augmentation(
                 Tout=[tf.float32, tf.int32]
             )
             image.set_shape([img_size[0], img_size[1], 3])
+            # Ensure label shape is known (rank 1 if categorical one-hot or int)
+            # Since we used label_mode='categorical', label is [num_classes]
+            # Batching happens later
+            label.set_shape([2]) # Assuming 2 classes (Tumor/NoTumor)
             return image, label
     
     # Training dataset with augmentation
@@ -193,7 +197,9 @@ def train_phoenix_protocol(
     epochs=100,
     learning_rate=0.001,
     output_dir='./results',
-    resume_from=None
+    resume_from=None,
+    use_separable_attention=True,
+    use_snake_conv=True
 ):
     """
     Train model using Phoenix Protocol.
@@ -256,11 +262,21 @@ def train_phoenix_protocol(
         model = keras.models.load_model(resume_from)
     else:
         if model_type == 'neurosnake':
+            print(f"   - Configuration: SeparableAttention={use_separable_attention}, SnakeConv={use_snake_conv}")
             model = create_neurosnake_model(
                 input_shape=(config.IMG_HEIGHT, config.IMG_WIDTH, config.IMG_CHANNELS),
                 num_classes=config.NUM_CLASSES,
                 use_mobilevit=True,
-                dropout_rate=0.3
+                dropout_rate=0.3,
+                use_separable_attention=use_separable_attention,
+                use_snake_conv=use_snake_conv
+            )
+        elif model_type == 'neurosnake_coord':
+            print("   - Variant: NeuroSnake with Coordinate Attention")
+            model = create_neurosnake_with_coordinate_attention(
+                input_shape=(config.IMG_HEIGHT, config.IMG_WIDTH, config.IMG_CHANNELS),
+                num_classes=config.NUM_CLASSES,
+                use_mobilevit=False # Typically replaced by lightweight context
             )
         elif model_type == 'baseline':
             model = create_baseline_model(
@@ -381,8 +397,18 @@ def main():
         '--model-type',
         type=str,
         default='neurosnake',
-        choices=['neurosnake', 'baseline'],
+        choices=['neurosnake', 'baseline', 'neurosnake_coord'],
         help='Model architecture to train'
+    )
+    parser.add_argument(
+        '--disable-separable',
+        action='store_true',
+        help='Disable Separable Self-Attention (use Standard MHA)'
+    )
+    parser.add_argument(
+        '--disable-snake',
+        action='store_true',
+        help='Disable Dynamic Snake Convolutions (use Standard Conv)'
     )
     parser.add_argument(
         '--no-physics-augmentation',
@@ -431,7 +457,9 @@ def main():
         epochs=args.epochs,
         learning_rate=args.learning_rate,
         output_dir=args.output_dir,
-        resume_from=args.resume_from
+        resume_from=args.resume_from,
+        use_separable_attention=not args.disable_separable,
+        use_snake_conv=not args.disable_snake
     )
 
 

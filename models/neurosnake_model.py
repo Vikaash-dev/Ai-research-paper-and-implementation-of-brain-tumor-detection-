@@ -11,6 +11,7 @@ import tensorflow as tf
 from tensorflow import keras
 from tensorflow.keras import layers
 from models.dynamic_snake_conv import DynamicSnakeConv2D, SnakeConvBlock
+from models.separable_self_attention import SeparableSelfAttention
 import config
 
 # Import attention modules
@@ -41,6 +42,7 @@ class MobileViTBlock(layers.Layer):
         num_heads: int = 4,
         mlp_ratio: int = 2,
         dropout_rate: float = 0.1,
+        use_separable_attention: bool = True,
         **kwargs
     ):
         """
@@ -51,6 +53,7 @@ class MobileViTBlock(layers.Layer):
             num_heads: Number of attention heads
             mlp_ratio: MLP expansion ratio
             dropout_rate: Dropout rate
+            use_separable_attention: Use O(N) linear attention (MobileViT-v2) or O(N^2) MHA
         """
         super(MobileViTBlock, self).__init__(**kwargs)
         
@@ -58,6 +61,7 @@ class MobileViTBlock(layers.Layer):
         self.num_heads = num_heads
         self.mlp_ratio = mlp_ratio
         self.dropout_rate = dropout_rate
+        self.use_separable_attention = use_separable_attention
         
         # Pre-processing: Large kernel conv for robustness
         self.pre_conv = layers.Conv2D(
@@ -84,12 +88,22 @@ class MobileViTBlock(layers.Layer):
         )
         
         # Transformer block for global context
-        self.attention = layers.MultiHeadAttention(
-            num_heads=num_heads,
-            key_dim=filters // num_heads,
-            dropout=dropout_rate,
-            name='mha'
-        )
+        if self.use_separable_attention:
+            # Linear Complexity O(N) - Research Optimization
+            self.attention = SeparableSelfAttention(
+                embed_dim=filters,
+                key_dim=filters // 8,  # Heuristic from MobileViT paper
+                dropout_rate=dropout_rate,
+                name='separable_attn'
+            )
+        else:
+            # Quadratic Complexity O(N^2) - Standard
+            self.attention = layers.MultiHeadAttention(
+                num_heads=num_heads,
+                key_dim=filters // num_heads,
+                dropout=dropout_rate,
+                name='mha'
+            )
         
         self.layer_norm1 = layers.LayerNormalization(epsilon=1e-6, name='ln1')
         self.layer_norm2 = layers.LayerNormalization(epsilon=1e-6, name='ln2')
@@ -137,7 +151,12 @@ class MobileViTBlock(layers.Layer):
         
         # Apply transformer with residual
         attn_output = self.layer_norm1(transformer_input, training=training)
-        attn_output = self.attention(attn_output, attn_output, training=training)
+        if self.use_separable_attention:
+            # Separable Self-Attention takes single input (internal I/K/V projection)
+            attn_output = self.attention(attn_output, training=training)
+        else:
+            # MultiHeadAttention takes (Query, Value) for self-attention
+            attn_output = self.attention(attn_output, attn_output, training=training)
         transformer_output = transformer_input + attn_output
         
         # MLP with residual
@@ -163,7 +182,8 @@ class MobileViTBlock(layers.Layer):
             'filters': self.filters,
             'num_heads': self.num_heads,
             'mlp_ratio': self.mlp_ratio,
-            'dropout_rate': self.dropout_rate
+            'dropout_rate': self.dropout_rate,
+            'use_separable_attention': self.use_separable_attention
         }
         base_config = super(MobileViTBlock, self).get_config()
         return dict(list(base_config.items()) + list(config.items()))
@@ -180,7 +200,9 @@ class NeuroSnakeModel:
         input_shape=(config.IMG_HEIGHT, config.IMG_WIDTH, config.IMG_CHANNELS),
         num_classes=config.NUM_CLASSES,
         use_mobilevit=True,
-        dropout_rate=0.3
+        dropout_rate=0.3,
+        use_separable_attention=True,
+        use_snake_conv=True
     ):
         """
         Create NeuroSnake model.
@@ -202,21 +224,36 @@ class NeuroSnakeModel:
         x = layers.BatchNormalization(name='stem_bn')(x)
         x = layers.Activation('relu', name='stem_act')(x)
         
-        # Stage 2: Snake Conv Block 1 (Stride 4)
-        # Start using DSC to capture irregular features
-        x = SnakeConvBlock(64, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block1')(x)
+        # Helper to choose between Snake Conv and Standard Conv
+        def ConvBlock(filters, kernel_size=3, strides=1, dropout_rate=0.0, name='conv'):
+            if use_snake_conv:
+                return SnakeConvBlock(filters, kernel_size, strides, dropout_rate=dropout_rate, name=name)
+            else:
+                # Standard Conv Block equivalent
+                x_in = layers.Input(shape=(None, None, None)) # Placeholder
+                def apply(x):
+                    h = layers.Conv2D(filters, kernel_size, strides=strides, padding='same', name=f'{name}_std')(x)
+                    h = layers.BatchNormalization(name=f'{name}_bn')(h)
+                    h = layers.Activation('relu', name=f'{name}_act')(h)
+                    if dropout_rate > 0:
+                        h = layers.Dropout(dropout_rate, name=f'{name}_drop')(h)
+                    return h
+                return apply
+
+        # Stage 2: Conv Block 1 (Stride 4)
+        x = ConvBlock(64, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='block1')(x)
         x = layers.MaxPooling2D(2, name='pool1')(x)
         
-        # Stage 3: Snake Conv Block 2 (Stride 8)
-        x = SnakeConvBlock(128, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block2')(x)
+        # Stage 3: Conv Block 2 (Stride 8)
+        x = ConvBlock(128, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='block2')(x)
         x = layers.MaxPooling2D(2, name='pool2')(x)
         
-        # Stage 4: Snake Conv Block 3 (Stride 16)
-        x = SnakeConvBlock(256, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block3')(x)
+        # Stage 4: Conv Block 3 (Stride 16)
+        x = ConvBlock(256, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='block3')(x)
         x = layers.MaxPooling2D(2, name='pool3')(x)
         
-        # Stage 5: Deepest layer with optional MobileViT for global context
-        x = SnakeConvBlock(512, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block4')(x)
+        # Stage 5: Deepest layer
+        x = ConvBlock(512, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='block4')(x)
         
         if use_mobilevit:
             # Add MobileViT block for global context (e.g., mass effect)
@@ -226,6 +263,7 @@ class NeuroSnakeModel:
                 num_heads=8,
                 mlp_ratio=2,
                 dropout_rate=dropout_rate,
+                use_separable_attention=use_separable_attention,
                 name='mobilevit_block'
             )(x)
         
