@@ -261,11 +261,15 @@ class INT8Quantizer:
         
         # Validate FP32 model
         print("\n1. Evaluating FP32 model...")
+        steps = max(1, num_samples // 32)
         fp32_results = self.model.evaluate(
-            test_dataset.take(num_samples // 32),
+            test_dataset.take(steps),
             verbose=0
         )
-        fp32_accuracy = fp32_results[1] if len(fp32_results) > 1 else fp32_results[0]
+        if isinstance(fp32_results, list):
+            fp32_accuracy = fp32_results[1] if len(fp32_results) > 1 else fp32_results[0]
+        else:
+            fp32_accuracy = fp32_results
         
         # Validate INT8 model
         print("2. Evaluating INT8 model...")
@@ -331,6 +335,23 @@ def quantize_model(
     print(f"Loading model from: {model_path}")
     model = keras.models.load_model(model_path, compile=False)
     
+    # Compile model with dummy metrics for evaluation if needed
+    # Keras 3.x behavior vs 2.x behavior check
+    try:
+        if not hasattr(model, 'optimizer') or model.optimizer is None:
+             model.compile(
+                optimizer='adam',
+                loss='categorical_crossentropy',
+                metrics=['accuracy']
+            )
+    except AttributeError:
+        # Fallback for some Keras versions where optimizer attribute checking might fail
+        model.compile(
+            optimizer='adam',
+            loss='categorical_crossentropy',
+            metrics=['accuracy']
+        )
+
     # Create quantizer
     quantizer = INT8Quantizer(
         model=model,
@@ -398,10 +419,73 @@ if __name__ == "__main__":
     
     args = parser.parse_args()
     
-    # Load datasets (simplified example)
+    # Load datasets
     print("Loading datasets...")
-    # This is a placeholder - implement proper data loading
-    # based on your actual data structure
-    
-    print("\nQuantization process will be implemented when datasets are available.")
-    print("Use the INT8Quantizer class directly for custom implementations.")
+
+    data_dir = args.data_dir
+    train_dir = os.path.join(data_dir, 'train')
+    test_dir = os.path.join(data_dir, 'test')
+    val_dir = os.path.join(data_dir, 'validation')
+
+    # Use validation for calibration if train is not available or vice versa
+    calibration_dir = val_dir if os.path.exists(val_dir) else train_dir
+    if not os.path.exists(calibration_dir) and os.path.exists(data_dir):
+        # Fallback to data_dir if subdirs don't exist (assuming flat structure or different structure)
+        # However, image_dataset_from_directory expects subdirectories for classes
+        calibration_dir = data_dir
+
+    calibration_dataset = None
+    if os.path.exists(calibration_dir):
+        print(f"Loading calibration data from: {calibration_dir}")
+        try:
+            calibration_dataset = tf.keras.utils.image_dataset_from_directory(
+                calibration_dir,
+                validation_split=None,
+                subset=None,
+                seed=123,
+                image_size=(224, 224),
+                batch_size=1, # batch size 1 for calibration is often easier to handle in generator
+                shuffle=True,
+                label_mode='categorical'
+            )
+            # Rescale to [0, 1]
+            normalization_layer = tf.keras.layers.Rescaling(1./255)
+            calibration_dataset = calibration_dataset.map(lambda x, y: (normalization_layer(x), y))
+        except Exception as e:
+            print(f"Error loading calibration dataset: {e}")
+            calibration_dataset = None
+    else:
+        print(f"Warning: Calibration directory not found at {calibration_dir}")
+
+    test_dataset = None
+    if os.path.exists(test_dir):
+        print(f"Loading test data from: {test_dir}")
+        try:
+            test_dataset = tf.keras.utils.image_dataset_from_directory(
+                test_dir,
+                seed=123,
+                image_size=(224, 224),
+                batch_size=32,
+                shuffle=False,
+                label_mode='categorical'
+            )
+            # Rescale to [0, 1]
+            normalization_layer = tf.keras.layers.Rescaling(1./255)
+            test_dataset = test_dataset.map(lambda x, y: (normalization_layer(x), y))
+        except Exception as e:
+            print(f"Error loading test dataset: {e}")
+            test_dataset = None
+    else:
+        print(f"Warning: Test directory not found at {test_dir}")
+
+    if calibration_dataset:
+        quantize_model(
+            model_path=args.model_path,
+            calibration_dataset=calibration_dataset,
+            output_path=args.output_path,
+            test_dataset=test_dataset,
+            num_calibration_samples=args.num_calibration_samples,
+            num_test_samples=args.num_test_samples
+        )
+    else:
+        print("Error: Could not load calibration dataset. Quantization aborted.")
