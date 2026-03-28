@@ -25,8 +25,33 @@ try:
     from models.sevector_attention import SEVectorBlock, SEVectorConvBlock
     SEVECTOR_AVAILABLE = True
 except ImportError:
-    SEVECTOR_AVAILABLE = False
-    print("Warning: SEVector Attention not available")
+    # Fallback definition if separate module is missing
+    SEVECTOR_AVAILABLE = True
+    print("Warning: SEVector Attention module missing, using inline definition")
+
+    class SEVectorBlock(layers.Layer):
+        """Inline SEVectorBlock fallback."""
+        def __init__(self, filters, reduction_ratio=16, name='sevector', **kwargs):
+            super(SEVectorBlock, self).__init__(name=name, **kwargs)
+            self.filters = filters
+            self.reduction_ratio = reduction_ratio
+            self.avg_pool = layers.GlobalAveragePooling2D()
+            self.fc1 = layers.Dense(max(filters // reduction_ratio, 8), activation='relu')
+            self.fc2 = layers.Dense(filters, activation='sigmoid')
+            self.reshape = layers.Reshape((1, 1, filters))
+            self.multiply = layers.Multiply()
+
+        def call(self, inputs):
+            x = self.avg_pool(inputs)
+            x = self.fc1(x)
+            x = self.fc2(x)
+            x = self.reshape(x)
+            return self.multiply([inputs, x])
+
+        def get_config(self):
+            config = {'filters': self.filters, 'reduction_ratio': self.reduction_ratio}
+            base_config = super(SEVectorBlock, self).get_config()
+            return dict(list(base_config.items()) + list(config.items()))
 
 
 class MobileViTBlock(layers.Layer):
@@ -218,6 +243,10 @@ class NeuroSnakeModel:
         # Stage 5: Deepest layer with optional MobileViT for global context
         x = SnakeConvBlock(512, kernel_size=3, strides=1, dropout_rate=dropout_rate, name='snake_block4')(x)
         
+        # Upgrade: Add SEVector Attention for feature recalibration
+        if SEVECTOR_AVAILABLE:
+            x = SEVectorBlock(filters=512, reduction_ratio=16, name='sevector_block')(x)
+
         if use_mobilevit:
             # Add MobileViT block for global context (e.g., mass effect)
             # Wrapped in large-kernel convs for robustness against patchifying artifacts

@@ -44,6 +44,7 @@ See [CONVERSATION_HISTORY.md](CONVERSATION_HISTORY.md) for complete development 
 - [Overview](#-overview)
 - [Phoenix Protocol](#-phoenix-protocol)
 - [Phase 1 Automation Tools](#-phase-1-automation-tools-new)
+- [Deepnote Integration](#-deepnote-integration-new)
 - [Features](#-features)
 - [Project Structure](#-project-structure)
 - [Installation](#-installation)
@@ -211,6 +212,32 @@ python scripts/kaggle_dataset_setup.py -d brain-tumor-classification-mri --prepa
 - Seamless integration with training pipeline
 
 See **[PRODUCTION_ROADMAP.md](PRODUCTION_ROADMAP.md)** for complete Phase 1-6 execution plan.
+
+## 🖥️ Deepnote Integration (NEW)
+
+**Train, Optimize, and Analyze on the Cloud**
+
+We provide full support for [Deepnote](https://deepnote.com/), allowing you to leverage powerful hardware (including GPUs) for continuous improvement loops.
+
+### 1. One-Click Training Notebook
+Open `Deepnote_Kaizen_Training.ipynb` in Deepnote to access a complete environment for:
+*   **Automatic Setup**: Installs dependencies and downloads Figshare data.
+*   **Simulation Benchmarking**: Calculates theoretical accuracy limits.
+*   **Hyperparameter Optimization**: Runs Optuna trials.
+*   **Progress Tracking**: Visualizes the Kaizen progress log.
+
+### 2. Remote Launcher
+Trigger notebook execution from your local machine using the API:
+
+```bash
+# Set your API Key
+export DEEPNOTE_API_KEY="your_api_key"
+
+# Trigger execution
+python tools/deepnote_launcher.py \
+    --project-id "your_project_id" \
+    --notebook-id "your_notebook_id"
+```
 
 ## ✨ Features
 
