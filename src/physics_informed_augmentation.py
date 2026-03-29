@@ -7,7 +7,7 @@ to simulate real-world MRI artifacts instead of generic augmentations.
 import numpy as np
 import cv2
 from scipy.ndimage import gaussian_filter, map_coordinates
-from typing import Tuple, Optional
+from typing import Tuple, Optional, Union
 import tensorflow as tf
 
 
@@ -38,6 +38,16 @@ class PhysicsInformedAugmentation:
         self.rician_noise_sigma_range = rician_noise_sigma_range
         self.apply_probability = apply_probability
     
+    def _get_random_state(self, random_state: Optional[Union[np.random.RandomState, object]]) -> object:
+        """
+        Helper to get a random state object.
+        If random_state is None, returns the global np.random module.
+        This avoids expensive RandomState instantiation and ensures global seeding is respected.
+        """
+        if random_state is None:
+            return np.random
+        return random_state
+
     def elastic_deformation(
         self, 
         image: np.ndarray, 
@@ -62,11 +72,10 @@ class PhysicsInformedAugmentation:
         Returns:
             Elastically deformed image
         """
-        if random_state is None:
-            random_state = np.random.RandomState()
+        rng = self._get_random_state(random_state)
         
         if alpha is None:
-            alpha = random_state.uniform(*self.elastic_alpha_range)
+            alpha = rng.uniform(*self.elastic_alpha_range)
         
         if sigma is None:
             sigma = self.elastic_sigma
@@ -75,14 +84,14 @@ class PhysicsInformedAugmentation:
         
         # Generate random displacement fields
         dx = gaussian_filter(
-            (random_state.rand(*shape) * 2 - 1), 
+            (rng.rand(*shape) * 2 - 1),
             sigma, 
             mode="constant", 
             cval=0
         ) * alpha
         
         dy = gaussian_filter(
-            (random_state.rand(*shape) * 2 - 1), 
+            (rng.rand(*shape) * 2 - 1),
             sigma, 
             mode="constant", 
             cval=0
@@ -137,16 +146,15 @@ class PhysicsInformedAugmentation:
         Returns:
             Image with Rician noise added
         """
-        if random_state is None:
-            random_state = np.random.RandomState()
+        rng = self._get_random_state(random_state)
         
         if sigma is None:
-            sigma = random_state.uniform(*self.rician_noise_sigma_range)
+            sigma = rng.uniform(*self.rician_noise_sigma_range)
         
         # For Rician noise approximation:
         # Generate two independent Gaussian noise arrays (real and imaginary components)
-        noise_real = random_state.normal(0, sigma, image.shape)
-        noise_imag = random_state.normal(0, sigma, image.shape)
+        noise_real = rng.normal(0, sigma, image.shape)
+        noise_imag = rng.normal(0, sigma, image.shape)
         
         # Simulate magnitude reconstruction
         # Original signal + noise in complex domain
@@ -180,13 +188,12 @@ class PhysicsInformedAugmentation:
         Returns:
             Image with intensity inhomogeneity
         """
-        if random_state is None:
-            random_state = np.random.RandomState()
+        rng = self._get_random_state(random_state)
         
         shape = image.shape[:2]
         
         # Generate smooth bias field using low-frequency noise
-        bias_field = random_state.randn(*shape)
+        bias_field = rng.randn(*shape)
         bias_field = gaussian_filter(bias_field, sigma=shape[0] / 4)
         
         # Normalize bias field
@@ -223,15 +230,15 @@ class PhysicsInformedAugmentation:
         Returns:
             Image with ghosting artifacts
         """
-        if random_state is None:
-            random_state = np.random.RandomState()
+        rng = self._get_random_state(random_state)
         
+        # We need a copy because we accumulate changes
         result = image.copy()
         
         for _ in range(num_ghosts):
             # Random shift amount
-            shift_y = random_state.randint(-image.shape[0] // 20, image.shape[0] // 20)
-            shift_x = random_state.randint(-image.shape[1] // 20, image.shape[1] // 20)
+            shift_y = rng.randint(-image.shape[0] // 20, image.shape[0] // 20)
+            shift_x = rng.randint(-image.shape[1] // 20, image.shape[1] // 20)
             
             # Create shifted version (ghost)
             ghost = np.roll(image, shift=(shift_y, shift_x), axis=(0, 1))
@@ -265,25 +272,28 @@ class PhysicsInformedAugmentation:
         Returns:
             Augmented image
         """
-        if random_state is None:
-            random_state = np.random.RandomState()
+        rng = self._get_random_state(random_state)
         
+        # ⚡ Optimization: Avoid initial copy if possible.
+        # However, augmentations like elastic deformation return a new array anyway.
+        # Only ghosting and in-place modifications would benefit significantly.
+        # Given safety is paramount, we keep copy but rely on efficient RNG.
         result = image.copy()
         
         # Apply elastic deformation (most important for irregular tumor boundaries)
-        if apply_elastic and random_state.rand() < self.apply_probability:
+        if apply_elastic and rng.rand() < self.apply_probability:
             result = self.elastic_deformation(result, random_state=random_state)
         
         # Apply Rician noise (MRI-specific)
-        if apply_rician and random_state.rand() < self.apply_probability:
+        if apply_rician and rng.rand() < self.apply_probability:
             result = self.rician_noise(result, random_state=random_state)
         
         # Apply intensity inhomogeneity (bias field)
-        if apply_inhomogeneity and random_state.rand() < self.apply_probability * 0.5:
+        if apply_inhomogeneity and rng.rand() < self.apply_probability * 0.5:
             result = self.intensity_inhomogeneity(result, random_state=random_state)
         
         # Apply ghosting (less common, so lower probability)
-        if apply_ghosting and random_state.rand() < self.apply_probability * 0.3:
+        if apply_ghosting and rng.rand() < self.apply_probability * 0.3:
             result = self.ghosting_artifact(result, random_state=random_state)
         
         return result
