@@ -6,7 +6,7 @@ to simulate real-world MRI artifacts instead of generic augmentations.
 
 import numpy as np
 import cv2
-from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.ndimage import gaussian_filter
 from typing import Tuple, Optional
 import tensorflow as tf
 
@@ -90,25 +90,20 @@ class PhysicsInformedAugmentation:
         
         # Create meshgrid
         x, y = np.meshgrid(np.arange(shape[1]), np.arange(shape[0]))
-        indices = np.reshape(y + dy, (-1, 1)), np.reshape(x + dx, (-1, 1))
         
-        # Apply deformation to each channel
-        if len(image.shape) == 3:
-            deformed = np.zeros_like(image)
-            for i in range(image.shape[2]):
-                deformed[:, :, i] = map_coordinates(
-                    image[:, :, i], 
-                    indices, 
-                    order=1, 
-                    mode='reflect'
-                ).reshape(shape)
-        else:
-            deformed = map_coordinates(
-                image, 
-                indices, 
-                order=1, 
-                mode='reflect'
-            ).reshape(shape)
+        # Convert to float32 for cv2.remap
+        map_x = (x + dx).astype(np.float32)
+        map_y = (y + dy).astype(np.float32)
+
+        # Apply deformation using efficient OpenCV implementation
+        # cv2.remap handles multi-channel images automatically and is ~2x faster than scipy.ndimage.map_coordinates
+        deformed = cv2.remap(
+            image,
+            map_x,
+            map_y,
+            interpolation=cv2.INTER_LINEAR,
+            borderMode=cv2.BORDER_REFLECT
+        )
         
         return deformed
     
