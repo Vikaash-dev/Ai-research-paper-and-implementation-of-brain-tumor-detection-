@@ -6,9 +6,11 @@ to simulate real-world MRI artifacts instead of generic augmentations.
 
 import numpy as np
 import cv2
-from scipy.ndimage import gaussian_filter, map_coordinates
 from typing import Tuple, Optional
-import tensorflow as tf
+try:
+    import tensorflow as tf
+except ImportError:
+    tf = None
 
 
 class PhysicsInformedAugmentation:
@@ -73,42 +75,30 @@ class PhysicsInformedAugmentation:
         
         shape = image.shape[:2]
         
+        # Optimized implementation using OpenCV
         # Generate random displacement fields
-        dx = gaussian_filter(
-            (random_state.rand(*shape) * 2 - 1), 
-            sigma, 
-            mode="constant", 
-            cval=0
-        ) * alpha
+        rand_x = (random_state.rand(*shape) * 2 - 1).astype(np.float32)
+        rand_y = (random_state.rand(*shape) * 2 - 1).astype(np.float32)
         
-        dy = gaussian_filter(
-            (random_state.rand(*shape) * 2 - 1), 
-            sigma, 
-            mode="constant", 
-            cval=0
-        ) * alpha
+        dx = cv2.GaussianBlur(rand_x, (0, 0), sigma) * alpha
+        dy = cv2.GaussianBlur(rand_y, (0, 0), sigma) * alpha
         
         # Create meshgrid
         x, y = np.meshgrid(np.arange(shape[1]), np.arange(shape[0]))
-        indices = np.reshape(y + dy, (-1, 1)), np.reshape(x + dx, (-1, 1))
         
-        # Apply deformation to each channel
-        if len(image.shape) == 3:
-            deformed = np.zeros_like(image)
-            for i in range(image.shape[2]):
-                deformed[:, :, i] = map_coordinates(
-                    image[:, :, i], 
-                    indices, 
-                    order=1, 
-                    mode='reflect'
-                ).reshape(shape)
-        else:
-            deformed = map_coordinates(
-                image, 
-                indices, 
-                order=1, 
-                mode='reflect'
-            ).reshape(shape)
+        # cv2.remap expects maps of type float32
+        map_x = (x + dx).astype(np.float32)
+        map_y = (y + dy).astype(np.float32)
+
+        # Apply deformation
+        # cv2.remap handles multi-channel images automatically
+        deformed = cv2.remap(
+            image,
+            map_x,
+            map_y,
+            interpolation=cv2.INTER_LINEAR,
+            borderMode=cv2.BORDER_REFLECT_101
+        )
         
         return deformed
     
@@ -186,8 +176,12 @@ class PhysicsInformedAugmentation:
         shape = image.shape[:2]
         
         # Generate smooth bias field using low-frequency noise
-        bias_field = random_state.randn(*shape)
-        bias_field = gaussian_filter(bias_field, sigma=shape[0] / 4)
+        # Use float32 for OpenCV compatibility
+        bias_field = random_state.randn(*shape).astype(np.float32)
+
+        # Optimized with OpenCV
+        sigma = shape[0] / 4
+        bias_field = cv2.GaussianBlur(bias_field, (0, 0), sigma)
         
         # Normalize bias field
         bias_field = (bias_field - bias_field.min()) / (bias_field.max() - bias_field.min())
