@@ -4,6 +4,7 @@ Handles loading, preprocessing, and augmenting brain MRI images
 """
 
 import os
+import concurrent.futures
 import numpy as np
 from PIL import Image
 import tensorflow as tf
@@ -48,7 +49,7 @@ def load_image(image_path, target_size=config.IMG_SIZE):
 
 def load_dataset_from_directory(directory):
     """
-    Load dataset from directory structure
+    Load dataset from directory structure using parallel processing
     Expected structure:
         directory/
             tumor/
@@ -65,8 +66,9 @@ def load_dataset_from_directory(directory):
         images: numpy array of images
         labels: numpy array of labels
     """
-    images = []
-    labels = []
+    # Collect all image paths first
+    all_img_paths = []
+    all_img_labels = []
     
     for class_idx, class_name in enumerate(config.CLASS_NAMES):
         class_dir = os.path.join(directory, class_name)
@@ -75,25 +77,36 @@ def load_dataset_from_directory(directory):
             print(f"Warning: Directory {class_dir} does not exist")
             continue
         
-        print(f"Loading images from {class_dir}...")
+        print(f"Scanning images in {class_dir}...")
         
         for img_name in os.listdir(class_dir):
-            img_path = os.path.join(class_dir, img_name)
-            
             # Skip non-image files
             if not img_name.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp')):
                 continue
+
+            img_path = os.path.join(class_dir, img_name)
+            all_img_paths.append(img_path)
+            all_img_labels.append(class_idx)
             
-            img = load_image(img_path)
-            
+    print(f"Found {len(all_img_paths)} images. Loading in parallel...")
+
+    images = []
+    labels = []
+
+    # Use ProcessPoolExecutor to load images in parallel
+    # This speeds up loading by bypassing GIL for CPU-bound image processing
+    with concurrent.futures.ProcessPoolExecutor() as executor:
+        results = list(executor.map(load_image, all_img_paths))
+
+        for img, label in zip(results, all_img_labels):
             if img is not None:
                 images.append(img)
-                labels.append(class_idx)
+                labels.append(label)
     
     images = np.array(images)
     labels = np.array(labels)
     
-    print(f"Loaded {len(images)} images from {directory}")
+    print(f"Successfully loaded {len(images)} images from {directory}")
     
     return images, labels
 
