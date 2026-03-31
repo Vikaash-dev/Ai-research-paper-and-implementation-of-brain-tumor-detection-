@@ -6,7 +6,6 @@ to simulate real-world MRI artifacts instead of generic augmentations.
 
 import numpy as np
 import cv2
-from scipy.ndimage import gaussian_filter, map_coordinates
 from typing import Tuple, Optional
 import tensorflow as tf
 
@@ -74,41 +73,57 @@ class PhysicsInformedAugmentation:
         shape = image.shape[:2]
         
         # Generate random displacement fields
-        dx = gaussian_filter(
-            (random_state.rand(*shape) * 2 - 1), 
-            sigma, 
-            mode="constant", 
-            cval=0
+        # Optimized: Use cv2.GaussianBlur instead of scipy.ndimage.gaussian_filter
+        noise_x = (random_state.rand(*shape) * 2 - 1).astype(np.float32)
+        noise_y = (random_state.rand(*shape) * 2 - 1).astype(np.float32)
+
+        dx = cv2.GaussianBlur(
+            noise_x,
+            ksize=(0, 0),
+            sigmaX=sigma,
+            sigmaY=sigma,
+            borderType=cv2.BORDER_CONSTANT
         ) * alpha
         
-        dy = gaussian_filter(
-            (random_state.rand(*shape) * 2 - 1), 
-            sigma, 
-            mode="constant", 
-            cval=0
+        dy = cv2.GaussianBlur(
+            noise_y,
+            ksize=(0, 0),
+            sigmaX=sigma,
+            sigmaY=sigma,
+            borderType=cv2.BORDER_CONSTANT
         ) * alpha
         
-        # Create meshgrid
-        x, y = np.meshgrid(np.arange(shape[1]), np.arange(shape[0]))
-        indices = np.reshape(y + dy, (-1, 1)), np.reshape(x + dx, (-1, 1))
+        # Create meshgrid for cv2.remap
+        x, y = np.meshgrid(np.arange(shape[1], dtype=np.float32), np.arange(shape[0], dtype=np.float32))
+
+        # Add displacements
+        map_x = x + dx
+        map_y = y + dy
         
-        # Apply deformation to each channel
+        # Apply deformation using cv2.remap (much faster than scipy.ndimage.map_coordinates)
         if len(image.shape) == 3:
-            deformed = np.zeros_like(image)
-            for i in range(image.shape[2]):
-                deformed[:, :, i] = map_coordinates(
-                    image[:, :, i], 
-                    indices, 
-                    order=1, 
-                    mode='reflect'
-                ).reshape(shape)
+            # cv2.remap can handle multi-channel images directly if data is contiguous
+            # But let's be safe and explicit, or let cv2 handle it.
+            # cv2.remap supports multiple channels in the source image.
+            deformed = cv2.remap(
+                image,
+                map_x,
+                map_y,
+                interpolation=cv2.INTER_LINEAR,
+                borderMode=cv2.BORDER_REFLECT
+            )
+            # Ensure output shape is preserved (sometimes remap might drop channel dim if 1 channel?)
+            # Actually, if input is (H, W, C), output is (H, W, C).
+            if len(deformed.shape) == 2 and image.shape[2] == 1:
+                deformed = np.expand_dims(deformed, axis=-1)
         else:
-            deformed = map_coordinates(
+            deformed = cv2.remap(
                 image, 
-                indices, 
-                order=1, 
-                mode='reflect'
-            ).reshape(shape)
+                map_x,
+                map_y,
+                interpolation=cv2.INTER_LINEAR,
+                borderMode=cv2.BORDER_REFLECT
+            )
         
         return deformed
     
@@ -186,8 +201,15 @@ class PhysicsInformedAugmentation:
         shape = image.shape[:2]
         
         # Generate smooth bias field using low-frequency noise
-        bias_field = random_state.randn(*shape)
-        bias_field = gaussian_filter(bias_field, sigma=shape[0] / 4)
+        bias_field = random_state.randn(*shape).astype(np.float32)
+        # Optimized: Use cv2.GaussianBlur
+        bias_field = cv2.GaussianBlur(
+            bias_field,
+            ksize=(0, 0),
+            sigmaX=shape[0] / 4,
+            sigmaY=shape[0] / 4,
+            borderType=cv2.BORDER_REFLECT
+        )
         
         # Normalize bias field
         bias_field = (bias_field - bias_field.min()) / (bias_field.max() - bias_field.min())
