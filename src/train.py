@@ -14,7 +14,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config
 from models.cnn_model import create_cnn_model, compile_model, create_callbacks, get_model_summary
-from src.data_preprocessing import create_data_generators, load_dataset_from_directory, split_dataset, create_tf_dataset
+from src.data_preprocessing import create_data_generators, load_dataset_from_directory, split_dataset, create_tf_dataset, augment_image
 
 
 def set_seeds(seed=config.RANDOM_SEED):
@@ -101,13 +101,41 @@ def train_model_with_generators():
     return history, model
 
 
+def split_tf_dataset(dataset, dataset_size=None, train_split=0.7, val_split=0.15, test_split=0.15):
+    """
+    Split a tf.data.Dataset into train, validation, and test sets.
+
+    Args:
+        dataset: tf.data.Dataset object
+        dataset_size: Total number of elements in the dataset (if known)
+        train_split: Proportion of training data
+        val_split: Proportion of validation data
+        test_split: Proportion of test data
+
+    Returns:
+        train_dataset, val_dataset, test_dataset
+    """
+    if dataset_size is None:
+        dataset_size = len(dataset)
+
+    train_size = int(train_split * dataset_size)
+    val_size = int(val_split * dataset_size)
+    test_size = int(test_split * dataset_size)
+
+    train_dataset = dataset.take(train_size)
+    val_dataset = dataset.skip(train_size).take(val_size)
+    test_dataset = dataset.skip(train_size + val_size).take(test_size)
+
+    return train_dataset, val_dataset, test_dataset
+
+
 def train_model_with_arrays():
     """
-    Train model using numpy arrays
-    Best for when you want to load all data into memory
+    Train model using tf.data.Dataset streaming (previously array-based)
+    Best for when you have a unified dataset directory and want to stream data
     """
     print("\n" + "="*80)
-    print("TRAINING BRAIN TUMOR DETECTION MODEL WITH ARRAYS")
+    print("TRAINING BRAIN TUMOR DETECTION MODEL WITH TF.DATA STREAMING")
     print("="*80 + "\n")
     
     # Set random seeds
@@ -124,21 +152,58 @@ def train_model_with_arrays():
         print("Switching to generator-based training (recommended)...")
         return train_model_with_generators()
     
-    images, labels = load_dataset_from_directory(data_dir)
+    # This now returns a tf.data.Dataset
+    full_dataset = load_dataset_from_directory(data_dir, batch_size=config.BATCH_SIZE)
     
-    if len(images) == 0:
-        print("No images found! Please check your data directory.")
-        return None
+    if full_dataset is None:
+         print("No images found or directory does not exist! Please check your data directory.")
+         return None
+
+    # Need to unbatch to split, or rely on batch count
+    # But wait, load_dataset_from_directory returns batched dataset.
+    # To split correctly by number of images we might want to load unbatched first?
+    # Or just count batches.
+
+    # Let's count batches
+    # Note: cardinality might be unknown if infinite, but image_dataset_from_directory is finite.
+    try:
+        total_batches = tf.data.experimental.cardinality(full_dataset).numpy()
+    except:
+        total_batches = len(list(full_dataset))
+
+    print(f"Total batches: {total_batches}")
     
     # Split dataset
     print("\nSplitting dataset...")
-    X_train, X_val, X_test, y_train, y_val, y_test = split_dataset(images, labels)
+    train_dataset, val_dataset, test_dataset = split_tf_dataset(
+        full_dataset,
+        dataset_size=total_batches,
+        train_split=1.0 - config.VALIDATION_SPLIT - config.TEST_SPLIT,
+        val_split=config.VALIDATION_SPLIT,
+        test_split=config.TEST_SPLIT
+    )
     
-    # Create TensorFlow datasets
-    print("\nCreating TensorFlow datasets...")
-    train_dataset = create_tf_dataset(X_train, y_train, augment=True)
-    val_dataset = create_tf_dataset(X_val, y_val, shuffle=False, augment=False)
-    test_dataset = create_tf_dataset(X_test, y_test, shuffle=False, augment=False)
+    # Apply augmentations to training set
+    train_dataset = train_dataset.map(augment_image, num_parallel_calls=tf.data.AUTOTUNE)
+
+    # Prefetch for performance
+    train_dataset = train_dataset.prefetch(tf.data.AUTOTUNE)
+    val_dataset = val_dataset.prefetch(tf.data.AUTOTUNE)
+    test_dataset = test_dataset.prefetch(tf.data.AUTOTUNE)
+
+    # One-hot encoding of labels is needed if using categorical_crossentropy
+    # The image_dataset_from_directory with label_mode='int' returns integer labels (sparse)
+    # The original code used 'categorical' crossentropy which expects one-hot.
+    # We should update compile_model to use sparse_categorical_crossentropy OR one-hot encode here.
+    # Let's one-hot encode here to match original model expectation.
+
+    def one_hot_encode(image, label):
+        label = tf.one_hot(label, config.NUM_CLASSES)
+        return image, label
+
+    train_dataset = train_dataset.map(one_hot_encode, num_parallel_calls=tf.data.AUTOTUNE)
+    val_dataset = val_dataset.map(one_hot_encode, num_parallel_calls=tf.data.AUTOTUNE)
+    test_dataset = test_dataset.map(one_hot_encode, num_parallel_calls=tf.data.AUTOTUNE)
     
     # Create model
     print("\nCreating model...")
